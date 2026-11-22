@@ -130,6 +130,9 @@
   .seg{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fbfcfe}
   .seg .opt{flex:1;text-align:center;padding:11px 0;font-size:14px;color:var(--sub);cursor:pointer;user-select:none}
   .seg .opt.on{background:var(--accent);color:var(--pri);font-weight:700}
+  /* 折页复原有三个折法选项，窄屏自动换行、字号略小，避免文字被裁 */
+  #unfoldSeg{flex-wrap:wrap}
+  #unfoldSeg .opt{flex:1 1 30%;min-width:104px;font-size:12.5px;padding:11px 4px}
   .small-drop{padding:16px 12px}
   .small-drop .big{font-size:14px}
   .num,.txt{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fbfcfe;
@@ -422,6 +425,7 @@
       <div class="seg" id="unfoldSeg">
         <div class="opt on" data-un="fold">一张一折（每张纸 4 页）</div>
         <div class="opt" data-un="fold4">四张一折（每 4 张纸 16 页）</div>
+        <div class="opt" data-un="whole">整体对折（整本一起折）</div>
       </div>
       <div class="fname" style="margin-top:12px;color:var(--sub);font-size:12.5px;line-height:1.6">
         上传的必须是<b>折页拼版后的 PDF</b>（每一页 = 一张纸的一个面，横向排 2 个原始页）。工具会按对应折法<b>反向拆开、还原成原始单页顺序</b>，导出普通的 1 页 1 张 PDF。
@@ -654,7 +658,7 @@ const TOOL_META = {
   editpdf: {ic:'🧩', name:'增删PDF', d:'批量增、删、替换页面。', intro:'增删 PDF：批量给 PDF 增加、删除或替换指定页面，整理成新文件。'},
   pagenum:  {ic:'🔢', name:'标记页码', d:'给指定页码范围加页码（底部居中 / 页角）。', intro:'标记页码：给 PDF 指定页码范围（如 3～109）的每一页底部加上页码，从开始页起以 1 自增（第 3 页显示 1）。底部居中：页码水平居中、距底边 1cm；页角：按原 PDF 页码奇偶，奇数页右下、偶数页左下，距底边 1cm、距外侧边 1cm。默认字体 Arial（以 Helvetica 替代，字形一致）、黑色，居中 8pt / 页角 9pt。'},
   eyecare: {ic:'🌿', name:'假装护眼', d:'把页面白底换成柔和的护眼纸色（米白道林/教材色/浅米道林/自选），久看不刺眼。', intro:'假装护眼：把每页底色叠成柔和纸色（米白道林 / 教材常用 / 浅米道林 / 自选），白底不再刺眼，文字图片不变。'},
-  unfold:  {ic:'↩️', name:'折页复原', d:'把折好的拼版 PDF 还原成正常单页顺序。', intro:'折页复原：把「一张一折」或「四张一折」拼版后的 PDF 反向拆开，还原成原始的单页阅读顺序，导出普通的 1 页 1 张 PDF。'}
+  unfold:  {ic:'↩️', name:'折页复原', d:'把折好的拼版 PDF 还原成正常单页顺序。', intro:'折页复原：把「一张一折」「四张一折」或「整体对折」拼版后的 PDF 反向拆开，还原成原始的单页阅读顺序，导出普通的 1 页 1 张 PDF。'}
 };
 function setActiveTool(mode){
   const m = TOOL_META[mode]; if (!m || !activeToolEl) return;
@@ -1857,7 +1861,7 @@ async function unfoldGenerate(){
   const src = await loadPdf(fileObj);
   const S = src.getPageCount();
   if (!S){ msgEl.textContent = '这个 PDF 没有可处理的页面'; return; }
-  const mode = (unfoldMode === 'fold4') ? 'fold4' : 'fold';
+  const mode = (unfoldMode === 'fold4' || unfoldMode === 'whole') ? unfoldMode : 'fold';
   const total = S * 2;
   const pairs = pairsFor(mode, total);
 
@@ -1871,6 +1875,9 @@ async function unfoldGenerate(){
   let warn = '';
   if (viewW <= viewH * 1.02){
     warn = '\n⚠️ 这份 PDF 的页面看起来是竖版（折页版通常为横版、2 个原始页并排）。仍已尝试还原，请核对结果。';
+  }
+  if (mode === 'whole' && total % 4 !== 0){
+    warn += '\n⚠️ 还原后共 ' + total + ' 页，不是 4 的倍数（整体对折每张纸 4 页）；末页可能重复或错位，请核对输出。';
   }
   const W = viewW / 2;   // 原始单页宽
   const H = viewH;       // 原始单页高
