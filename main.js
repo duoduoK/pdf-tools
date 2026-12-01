@@ -1623,7 +1623,6 @@ async function justifyGenerate(){
     if (useFlate && payload !== bytes) dict.set(PDFName.of('Filter'), PDFName.of('FlateDecode'));
     const ns = PDFRawStream.of(dict, payload);
     src.context.assign(refs[i], ns);
-    if ((i & 15) === 0){ msgEl.textContent = '处理中… ' + (i+1) + ' / ' + N + ' 页'; await new Promise(r => setTimeout(r, 0)); }
   }
 
   // 4) 保存
