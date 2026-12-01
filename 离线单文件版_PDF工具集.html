@@ -906,7 +906,9 @@ function afterGen(){
 }
 setActiveTool(current); updateStepper();
 requestAnimationFrame(alignSteps);
-window.addEventListener('resize', alignSteps);
+// 处理期间跳过重排：手机上 await 让出主线程时，地址栏收起会连续触发 resize，
+// 反复 getBoundingClientRect + 写 style.top 会造成可见的布局抖动（闪屏）。
+window.addEventListener('resize', () => { if (genState !== 'busy') alignSteps(); });
 setTimeout(alignSteps, 120);
 
 const sizeSel    = document.getElementById('sizeSel');
@@ -2394,25 +2396,35 @@ async function justifyGenerate(){
     return;
   }
 
-  // 3) 写回内容流（优先 CompressionStream 压缩，不支持则明文）
-  const useFlate = (typeof CompressionStream === 'function');
+  // 3) 写回内容流
+  // 压缩策略：手机端用明文（161 次串行 await CompressionStream 会让出主线程上百次，
+  // 在 iOS 上配合地址栏 resize 会造成闪屏）；桌面端并发压缩，只让出一次主线程。
+  const isCoarse = !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+  const useFlate = (typeof CompressionStream === 'function') && !isCoarse;
+  const targets = [];
   for (let i = 0; i < N; i++){
     if (!refs[i] || res.streams[i] === streams[i]) continue;
     const st = src.context.lookup(refs[i]);
     if (!st) continue;
-    const oldDict = st.dict;
     const raw = res.streams[i];
     const bytes = new Uint8Array(raw.length);
     for (let j = 0; j < raw.length; j++) bytes[j] = raw.charCodeAt(j) & 0xff;
-    let payload = bytes;
-    if (useFlate){
+    targets.push({ i, st, bytes });
+  }
+  // 并发压缩：一次 Promise.all，只让出一次主线程
+  if (useFlate){
+    await Promise.all(targets.map(async t => {
       try {
         const cs = new CompressionStream('deflate');
         const w = cs.writable.getWriter();
-        w.write(bytes); w.close();
-        payload = new Uint8Array(await new Response(cs.readable).arrayBuffer());
-      } catch(e){ payload = bytes; }
-    }
+        w.write(t.bytes); w.close();
+        t.payload = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+      } catch(e){ t.payload = t.bytes; }
+    }));
+  }
+  for (const t of targets){
+    const oldDict = t.st.dict;
+    const payload = t.payload || t.bytes;
     const dict = PDFDict.withContext(src.context);
     if (oldDict && oldDict.entries){
       for (const [k, v] of oldDict.entries()){
@@ -2420,9 +2432,9 @@ async function justifyGenerate(){
         if (key !== 'Length' && key !== 'Filter') dict.set(PDFName.of(key), v);
       }
     }
-    if (useFlate && payload !== bytes) dict.set(PDFName.of('Filter'), PDFName.of('FlateDecode'));
+    if (useFlate && payload !== t.bytes) dict.set(PDFName.of('Filter'), PDFName.of('FlateDecode'));
     const ns = PDFRawStream.of(dict, payload);
-    src.context.assign(refs[i], ns);
+    src.context.assign(refs[t.i], ns);
   }
 
   // 4) 保存
