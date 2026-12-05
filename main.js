@@ -943,6 +943,38 @@ async function coverGenerate(){
   }
 }
 
+// 归一化页面可见区（CropBox；缺失时用 MediaBox），并把倒置框（负宽高）摆正。
+// —— 有些 PDF 的 MediaBox/CropBox 是倒置的（y0 > y1），直接用 getSize() 会得到负高度，缩放后内容会飞出页面。
+function normalizedVisibleBox(page){
+  let b;
+  try { b = page.getCropBox(); } catch (e) { b = page.getMediaBox(); }
+  if (!b) b = page.getMediaBox();
+  const x0 = Math.min(b.x, b.x + b.width),  x1 = Math.max(b.x, b.x + b.width);
+  const y0 = Math.min(b.y, b.y + b.height), y1 = Math.max(b.y, b.y + b.height);
+  return { x0, y0, w: x1 - x0, h: y1 - y0 };
+}
+
+// 把 copyPages 复制来的页面按可见区 vb 缩放后摆到 (dx,dy)，并用内容流 clip 裁掉可见区外的内容。
+// —— 必须用 clip：像「MediaBox 是双页展开、CropBox 只框其中一页」的 PDF，直接删 CropBox 会露出整张双页。
+function placeCopiedPage(page, out, vb, scale, dx, dy){
+  const tx = dx - scale * vb.x0, ty = dy - scale * vb.y0;
+  try { page.node.normalizedEntries(); } catch (e) {}   // 确保 Resources 齐全、原内容被 q…Q 包住
+  const pre = 'q\n' + scale.toFixed(6) + ' 0 0 ' + scale.toFixed(6) + ' ' + tx.toFixed(3) + ' ' + ty.toFixed(3) + ' cm\n'
+    + vb.x0.toFixed(3) + ' ' + vb.y0.toFixed(3) + ' ' + vb.w.toFixed(3) + ' ' + vb.h.toFixed(3) + ' re W n\n';
+  const post = '\nQ\n';
+  const preRef  = out.context.register(out.context.flateStream(pre));
+  const postRef = out.context.register(out.context.flateStream(post));
+  const cur = page.node.get(PDFName.of('Contents'));
+  const list = [preRef];
+  if (cur){
+    const resolved = (cur instanceof PDFRef) ? out.context.lookup(cur) : cur;
+    if (resolved instanceof PDFArray) list.push(...resolved.asArray());
+    else list.push(cur);
+  }
+  list.push(postRef);
+  page.node.set(PDFName.of('Contents'), out.context.obj(list));
+}
+
 // 配对规则（1-indexed 页码对 [左, 右]）
 function pairsFor(mode, total){
   const res = [];
@@ -1119,9 +1151,9 @@ async function a4tob5Generate(){
     const out = await PDFDocument.create();
     const pages = await out.copyPages(src, src.getPageIndices());
     pages.forEach((page, i) => {
-      const { width: ow, height: oh } = page.getSize();
-      const scale = Math.min(bw / ow, bh / oh);           // 按原比例放进 B5 框（contain，不变形）
-      const dW = ow * scale, dH = oh * scale;
+      const vb = normalizedVisibleBox(page);
+      const scale = Math.min(bw / vb.w, bh / vb.h);       // 按可见区原比例放进 B5 框（contain，不变形）
+      const dW = vb.w * scale, dH = vb.h * scale;
       let boxX, boxY;
       if (edge){
         // 顶格：B5 框贴纸张上边；奇数页贴左边、偶数页贴右边
@@ -1131,10 +1163,8 @@ async function a4tob5Generate(){
         boxX = (a4w - bw) / 2; boxY = (a4h - bh) / 2;     // 居中
       }
       const dx = boxX + (bw - dW) / 2, dy = boxY + (bh - dH) / 2;
-      // 顺序不可颠倒：先 scaleContent 再 translateContent，最终 x' = scale*x + dx
-      page.scaleContent(scale, scale);
-      page.translateContent(dx, dy);
-      page.setSize(a4w, a4h);
+      placeCopiedPage(page, out, vb, scale, dx, dy);      // 缩放 + 平移 + 按可见区裁剪
+      page.setMediaBox(0, 0, a4w, a4h);                   // 显式归零：倒置 MediaBox 若沿用旧 y 原点会把内容推出页面
       // 旧裁剪框会盖掉放大后的内容，删掉让它回落到 MediaBox
       try { page.node.delete(PDFName.of('CropBox')); } catch (e) {}
       out.addPage(page);
@@ -1183,16 +1213,14 @@ async function edgeplaceGenerate(){
     const out = await PDFDocument.create();
     const pages = await out.copyPages(src, src.getPageIndices());
     pages.forEach((page, i) => {
-      const { width: ow, height: oh } = page.getSize();
-      const scale = Math.min(pw / ow, ph / oh);            // contain 最大化（不变形）
-      const dW = ow * scale, dH = oh * scale;
+      const vb = normalizedVisibleBox(page);
+      const scale = Math.min(pw / vb.w, ph / vb.h);        // contain 最大化（不变形）
+      const dW = vb.w * scale, dH = vb.h * scale;
       const odd = (i % 2 === 0);                           // 第 1,3,5… 页为奇数页
       const dx = odd ? (pw - dW) : 0;                      // 奇数页靠右、偶数页靠左
       const dy = (ph - dH) / 2;                            // 垂直居中
-      // 顺序不可颠倒：先 scaleContent 再 translateContent，最终 x' = scale*x + dx
-      page.scaleContent(scale, scale);
-      page.translateContent(dx, dy);
-      page.setSize(pw, ph);
+      placeCopiedPage(page, out, vb, scale, dx, dy);       // 缩放 + 平移 + 按可见区裁剪
+      page.setMediaBox(0, 0, pw, ph);                      // 显式归零：倒置 MediaBox 若沿用旧 y 原点会把内容推出页面
       // 旧裁剪框会盖掉放大后的内容，删掉让它回落到 MediaBox
       try { page.node.delete(PDFName.of('CropBox')); } catch (e) {}
       out.addPage(page);
