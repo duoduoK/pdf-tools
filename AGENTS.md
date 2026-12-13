@@ -42,6 +42,10 @@
 ## 验证怎么做（别凭感觉）
 
 - **语法**：`node --check main.js core.js justify_core.js`
+  ⚠️ 语法过不代表没错：把 `loadPdf(fileObj)` 改成 `opts.srcDoc || ...` 却忘了加形参，
+  `node --check` 一声不响，只有真跑起来才炸（12-13 踩过）。**改完必须真跑一次**。
+- **改代码定位要唯一**：同一个替换串可能在多个函数里出现（`const src = await loadPdf(fileObj);` 就有 5 处），
+  批量替换前先 `grep -c` 数一下，或用带上下文的唯一片段。
 - **功能**：起 8770 端口，用真实 PDF 跑一遍；产物用 PyMuPDF（fitz）核页数、逐页文本差异、渲染抽页目视。
 - **左对齐专用**：`scripts/test_justify_browser.js` 自动跑「选模式→上传→生成→收下载→核页数」，
   改了 `core.js` / `justify_core.js` 必跑。跑法见 `README.md`「左对齐回归测试」。
