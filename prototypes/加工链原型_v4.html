@@ -269,7 +269,7 @@ function calc(){
 
   var warns=[];
   if((on(3,'a4tob5')||on(3,'edgeplace')) && foldId)
-    warns.push('第 3 步已经把内容放到 A4，第 4 步再拼版会二次缩放：内容最终约 A5 的 71%。');
+    warns.push('拼版输出是 A3（源 A4 页 × 2）。用 A4 纸打印时打印机整体缩到 70.7%：装订留白也同比缩，想终稿留 20 mm，靠边放放阶段要留 28 mm。');
   if(foldId && pages%4!==0)
     warns.push('当前 '+pages+' 页不是 4 的倍数，拼版会补 '+(outPages-pages)+' 页空白，成品 '+outPages+' 页。');
   if(on(2,'pagenum') && on(3,'a4tob5'))
