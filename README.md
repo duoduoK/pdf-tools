@@ -30,10 +30,11 @@ python3 -m http.server 8770
 | `core.js` | 文字左对齐核心算法（5.4 KB） | ✅ 页面加载的是它 |
 | `justify_core.js` | 与 `core.js` **内容完全相同**，供技能/外部复用 | ✅ 改算法时两处同步 |
 | `pdflib.js` | pdf-lib 压缩版（524 KB） | ❌ 第三方库，别手改 |
-| `离线单文件版_PDF工具集.html` | 三个 js 内联后的成品，双击离线用 | ❌ 由脚本生成 |
+| `离线单文件版_PDF工具集.html` | 三个 js 内联后的成品，**已冻结：2026-12-13 起不再更新** | ❌ 别动 |
 | `scripts/*.py` | 算法原型（Python），调试/验证用，不进网页 | ✅ |
 | `scripts/test_justify_browser.js` | 左对齐的浏览器回归测试（puppeteer 驱动本机 Chrome） | ✅ |
-| `tools/build_single.py` | 生成离线单文件版 | ✅ |
+| `tools/build_single.py` | 内联生成脚本，保留备查；**已移出发布流程** | ✅ |
+| `tools/serve.sh` | 本地起 8770 静态服务 | ✅ |
 | `docs/` | 技术档案 / 开发日志 / 发布流程 | ✅ 持续追加 |
 
 ---
@@ -116,11 +117,12 @@ NODE_PATH=/Users/kanata/.workbuddy/binaries/node/workspace/node_modules \
 
 ```bash
 # 1) 本地验收（电脑 + 手机）
-# 2) 重新生成离线单文件版
-python3 tools/build_single.py
-# 3) 提交 + 推送（Pages 约 1 分钟生效）
+# 2) 提交 + 推送（Pages 约 1 分钟生效）
 git add -A && git commit -m "..." && git push
 ```
+
+**不再生成离线单文件版**（2026-12-13 决定）。`tools/build_single.py` 保留但不进发布流程，
+也不用再跑 `--check` —— 那个文件已经冻结，跑 `--check` 只会一直报「不同步」。
 
 细节与踩坑（含 token / credential.helper 抢凭证问题）见 `docs/发布流程.md`。
 
@@ -133,5 +135,5 @@ git add -A && git commit -m "..." && git push
 - **本地与远端历史分叉**：内容基本一致（5 个源文件里只有 `main.js` 差一段注释），
   但本地多了 `README/AGENTS/docs/scripts/tools`，远端多了 6 个提交（含倒置框修复）。
   → 同步要 **merge**，不是 fast-forward。
-- ⚠️ **线上「离线单文件版」是过期的**（`a0e2d8f` 时构建，661600 B，**0 处** `normalizedVisibleBox`）。
-  双击离线包用的人，A4切小 / 靠边放放遇到倒置框仍会踩空白页。本地版本已重建（含修复）。
+- **离线单文件版已冻结**（2026-12-13 决定不再更新）。线上那份停在 `a0e2d8f`，不含倒置框修复 ——
+  知道就行，**不用管**，也不再重建。唯一入口以 Pages 上的拆分版为准。
