@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>PDF 加工链 · 交互原型 v3</title>
+<title>PDF 加工链 · 交互原型 v4</title>
 <style>
 :root{
   --bg:#faf9f6; --card:#fff; --line:#e6e3da; --line2:#cfcabd;
@@ -42,6 +42,18 @@ h1{font-size:17px;font-weight:600;margin:0 0 4px}
 
 .params{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);display:none}
 .params.show{display:block}
+.tbox{border:1px solid var(--line2);border-radius:10px;padding:11px 13px;margin-bottom:10px;background:#fdfcf9}
+.tbox:last-of-type{margin-bottom:0}
+.tbox-hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+.tbox-name{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.tbox-idx{font-size:11px;color:var(--ink3)}
+.opbox{border:1px dashed var(--line2);border-radius:9px;padding:9px 11px;margin-top:8px;background:#fff}
+.opbox-hd{font-size:11.5px;color:var(--ink3);margin-bottom:7px}
+.opchips{display:inline-flex;gap:8px;flex-wrap:wrap}
+.opchip{border:1px solid var(--line2);background:#fff;border-radius:9px;padding:6px 12px;font:inherit;font-size:12.5px;color:var(--ink2);cursor:pointer}
+.opchip:hover{border-color:var(--ink3)}
+.opchip[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent-line);color:var(--accent);font-weight:500}
+.chips .or{font-size:11px;color:var(--ink3);align-self:center;padding:0 1px}
 .pgroup{margin-bottom:14px}
 .pgroup:last-child{margin-bottom:0}
 .pgroup-hd{font-size:11.5px;color:var(--ink3);margin-bottom:8px}
@@ -112,8 +124,8 @@ body[data-layout="C"] #viewC{display:block}
 <body data-layout="auto">
 <div class="wrap">
   <header>
-    <h1>PDF 加工链 · 交互原型 v3</h1>
-    <p class="sub">4 步固定顺序 · 每步限定工具 · 最多选 4 个工具 · 只在末端输出一份 PDF</p>
+    <h1>PDF 加工链 · 交互原型 v4</h1>
+    <p class="sub">4 步固定顺序 · 每步限定工具 · 最多 4 个工具 · 增删按点击先后排 · 切小与靠边互斥</p>
     <div class="seg" id="seg">
       <button data-v="auto" aria-pressed="true">跟随屏幕</button>
       <button data-v="A" aria-pressed="false">手机版（单列）</button>
@@ -146,29 +158,14 @@ var STEPS = [
     ]}
   ]},
   { id:2, hint:'先把页数定死，再打页码', tools:[
-    { id:'editpdf', name:'增删 PDF', params:[
-      { k:'op', label:'处理方式', type:'seg', options:['仅删减','仅增加','增加+删减'], value:'仅删减' },
-      { k:'order', label:'执行顺序', type:'seg', options:['先删后增','先增后删'], value:'先删后增',
-        showIf:function(v){ return v.op==='增加+删减'; },
-        hint:'删减会改变页码，两种顺序插进去的位置不一样' },
-      { k:'del', label:'删减页码', type:'text', value:'3,7,9-12', ph:'3,7,9-12',
-        showIf:function(v){ return v.op!=='仅增加'; }, hint:'基于原文件页码，中英文逗号都行' },
-      { k:'addSrc', label:'增加内容', type:'seg', options:['空白页','自定义 PDF'], value:'空白页',
-        showIf:function(v){ return v.op!=='仅删减'; } },
-      { k:'addCount', label:'空白页数', type:'text', value:'2',
-        showIf:function(v){ return v.op!=='仅删减' && v.addSrc==='空白页'; } },
-      { k:'addFile', label:'PDF 文件', type:'file', text:'点击选择要插入的 PDF',
-        showIf:function(v){ return v.op!=='仅删减' && v.addSrc==='自定义 PDF'; } },
-      { k:'addAt', label:'插入位置', type:'text', value:'0', ph:'0 = 最前，填 N = 第 N 页之后',
-        showIf:function(v){ return v.op!=='仅删减'; } }
-    ]},
+    { id:'editpdf', name:'增删 PDF', custom:'editpdf' },
     { id:'pagenum', name:'标记页码', params:[
       { k:'pFrom', label:'页码范围', type:'range', value:'3', value2:'109' },
       { k:'pos', label:'标记位置', type:'seg', options:['底部居中','页角（奇右偶左）'], value:'底部居中',
         hint:'页码之后会跟着第 3 步一起缩放' }
     ]}
   ]},
-  { id:3, hint:'只改纸张，不改页数', tools:[
+  { id:3, hint:'只改纸张，不改页数', mutex:true, tools:[
     { id:'a4tob5', name:'A4 切小', params:[
       { k:'inner', label:'内页尺寸', type:'select', options:['小 B5（176×250）','大 B5（182×257）','A5（148×210）'], value:'大 B5（182×257）' },
       { k:'place', label:'放置方式', type:'seg', options:['居中','顶格左右交替'], value:'居中',
@@ -198,13 +195,16 @@ var STEPS = [
 var SRC = { name:'RAZ-1合订本.pdf', pages:161, mb:16.4 };
 var state = { layoutMode:'auto', activeStep:1, ec:false,
   sel:{1:[],2:[],3:[],4:[]},
-  vals:{ foldType:'一张一折', tight:'标准', op:'仅删减', order:'先删后增', del:'3,7,9-12',
+  ops:['del'],
+  vals:{ foldType:'一张一折', tight:'标准', del:'3,7,9-12',
          addSrc:'空白页', addCount:'2', addAt:'0', pFrom:'3', pTo:'109', pos:'底部居中',
          inner:'大 B5（182×257）', place:'居中', k66:false, base:'A4（210×297）', split:true }
 };
 var DEMO = {1:['unfold'],2:['editpdf'],3:['a4tob5'],4:['fold']};
+function loadDemoOps(){ state.ops = ['del','add']; }
 
 function loadDemo(){
+  state.ops = ['del','add'];
   state.sel = {1:DEMO[1].slice(),2:DEMO[2].slice(),3:DEMO[3].slice(),4:DEMO[4].slice()};
   state.activeStep = 2;
   paint();
@@ -223,12 +223,21 @@ function toast(m){
   clearTimeout(t._t); t._t=setTimeout(function(){t.className='toast';},2200);
 }
 function toggle(sid,tid){
-  var arr=state.sel[sid], i=arr.indexOf(tid);
-  if(i>=0) arr.splice(i,1);
-  else{
-    if(total()>=MAX_TOOLS){ toast('最多只能选 '+MAX_TOOLS+' 个工具（已选 '+MAX_TOOLS+'）。先取消一个。'); return; }
+  var arr=state.sel[sid], i=arr.indexOf(tid), step=stepOf(sid);
+  var ti=toolInfo(tid), tn=ti?ti.name:tid;
+  if(i>=0){ arr.splice(i,1); state.activeStep=sid; paint(); return; }
+  // 互斥优先于数量上限：这是「换一个」，不是「多选一个」
+  if(step.mutex && arr.length){
+    var dropped = arr.map(function(id){ var t=toolInfo(id); return t?t.name:id; });
+    arr.length = 0;
     arr.push(tid);
+    state.activeStep = sid;
+    toast('「'+dropped.join('、')+'」已换成「'+tn+'」—— 这一步两个工具只能选一个。');
+    paint();
+    return;
   }
+  if(total()>=MAX_TOOLS){ toast('最多只能选 '+MAX_TOOLS+' 个工具（已选 '+MAX_TOOLS+'）。先取消一个。'); return; }
+  arr.push(tid);
   state.activeStep=sid; paint();
 }
 function countDel(spec){
@@ -245,10 +254,10 @@ function calc(){
   var picked=[]; STEPS.forEach(function(s){ s.tools.forEach(function(t){ if(on(s.id,t.id)) picked.push(t.id); }); });
   var v=state.vals, pages=SRC.pages, del=0, add=0, notes=[];
   if(on(2,'editpdf')){
-    if(v.op!=='仅增加') del=Math.min(countDel(v.del), SRC.pages-1);
-    if(v.op!=='仅删减'){
-      if(v.addSrc==='空白页') add=Math.max(0, parseInt(v.addCount,10)||0);
-      else add=8;
+    var ops=state.ops;
+    if(ops.indexOf('del')>=0) del=Math.min(countDel(v.del), SRC.pages-1);
+    if(ops.indexOf('add')>=0){
+      add = v.addSrc==='空白页' ? Math.max(0, parseInt(v.addCount,10)||0) : 8;
     }
     pages=Math.max(1, SRC.pages-del+add);
     if(del||add) notes.push('删 '+del+' 页'+(add?' / 加 '+add+' 页':'')+' → '+pages+' 页');
@@ -268,9 +277,10 @@ function calc(){
     warns.push('页码在第 2 步贴，第 3 步切小会整体缩小：12pt 实际约打成 8.5pt。');
   if(on(1,'unfold'))
     warns.push('折页复原的「'+v.foldType+'」必须和这份 PDF 当初的折法一致，否则还原出来是乱序 —— 拿不准就先导一份只看页序。');
-  if(on(2,'editpdf') && v.op==='增加+删减')
-    warns.push('先删后增：插入位置按「删除之后」的页码算；先增后删：按原文页码算。选错会插到别处。');
-  if(on(2,'editpdf') && v.op!=='仅删减' && v.addSrc==='自定义 PDF')
+  if(on(2,'editpdf') && state.ops.length===2)
+    warns.push('执行顺序：' + state.ops.map(function(o){ return o==='del'?'删减':'增加'; }).join(' → ') +
+      '（按你点击的先后）。插入位置按执行到「增加」那一步时的页码算。');
+  if(on(2,'editpdf') && state.ops.indexOf('add')>=0 && v.addSrc==='自定义 PDF')
     warns.push('「自定义 PDF」需要在第 2 步多一个上传入口（链条里第二份文件）。');
   return { picked:picked, pages:pages, outPages:outPages, sheets:sheets, sheet:sheet,
     secs:picked.length*2.4+1.2, warns:warns, foldId:foldId, notes:notes };
@@ -328,27 +338,81 @@ function paramRow(p){
 
 function paramsBlock(step){
   var box=el('div','params');
-  var chosen=step.tools.filter(function(t){ return on(step.id,t.id)&&t.params; });
+  var chosen=step.tools.filter(function(t){ return on(step.id,t.id); });
   if(!chosen.length) return box;
   box.className='params show';
   chosen.forEach(function(t){
-    var g=el('div','pgroup');
-    g.appendChild(el('div','pgroup-hd', t.name + ' 的设置'));
-    t.params.forEach(function(p){
-      g.appendChild(paramRow(p));
+    var tbox=el('div','tbox');
+    var hd=el('div','tbox-hd');
+    hd.appendChild(el('span','tbox-name', t.name));
+    hd.appendChild(el('span','tbox-idx', '第 '+(chosen.indexOf(t)+1)+' 个工具'));
+    tbox.appendChild(hd);
+    if(t.custom==='editpdf') tbox.appendChild(editpdfBody());
+    else (t.params||[]).forEach(function(p){
+      tbox.appendChild(paramRow(p));
       if(p.hint && (!p.showIf || p.showIf(state.vals)))
-        g.appendChild(el('p','phint', p.hint));
+        tbox.appendChild(el('p','phint', p.hint));
     });
-    box.appendChild(g);
+    box.appendChild(tbox);
   });
   var c=calc();
   if(step.id===2 && c.notes.length) box.appendChild(el('p','phint', c.notes[0]));
   return box;
 }
 
+/* 增删 PDF：只有「增加 / 删减」两个开关，点选先后即执行顺序 */
+function editpdfBody(){
+  var wrap=el('div');
+  var row=el('div','prow');
+  row.appendChild(el('label',null,'操作'));
+  var seg=el('div','opchips');
+  var PAIRS=[['add','增加'],['del','删减']];
+  // 已选中的按执行顺序排在前面，未选的跟在后面 —— 避免「② 增加 ① 删减」这种反序
+  var ordered=state.ops.map(function(k){
+      return PAIRS.filter(function(p){ return p[0]===k; })[0];
+    }).concat(PAIRS.filter(function(p){ return state.ops.indexOf(p[0])<0; }));
+  ordered.forEach(function(pair){
+    var idx=state.ops.indexOf(pair[0]), on_=idx>=0;
+    var b=el('button','opchip');
+    b.setAttribute('aria-pressed', on_?'true':'false');
+    b.textContent=(on_ ? ['①','②'][idx]+' ' : '') + pair[1];
+    b.onclick=function(){
+      var i=state.ops.indexOf(pair[0]);
+      if(i>=0) state.ops.splice(i,1);
+      else state.ops.push(pair[0]);
+      paint();
+    };
+    seg.appendChild(b);
+  });
+  row.appendChild(seg);
+  wrap.appendChild(row);
+  wrap.appendChild(el('p','phint','点哪个哪个在前（①② 就是执行顺序），再点一次取消。'));
+
+  state.ops.forEach(function(op,i){
+    var ob=el('div','opbox');
+    ob.appendChild(el('div','opbox-hd','第 '+(i+1)+' 个执行：' + (op==='del'?'删减':'增加')));
+    if(op==='del'){
+      ob.appendChild(paramRow({k:'del',label:'删减页码',type:'text',value:'3,7,9-12',ph:'3,7,9-12'}));
+      ob.appendChild(el('p','phint','按执行到这一步时的页码，中英文逗号都行'));
+    } else {
+      ob.appendChild(paramRow({k:'addSrc',label:'增加内容',type:'seg',options:['空白页','自定义 PDF'],value:'空白页'}));
+      if(state.vals.addSrc==='空白页'){
+        ob.appendChild(paramRow({k:'addCount',label:'空白页数',type:'text',value:'2'}));
+      } else {
+        ob.appendChild(paramRow({k:'addFile',label:'PDF 文件',type:'file',text:'点击选择要插入的 PDF'}));
+      }
+      ob.appendChild(paramRow({k:'addAt',label:'插入位置',type:'text',value:'0',ph:'0 = 最前，填 N = 第 N 页之后'}));
+      ob.appendChild(el('p','phint','插入位置按执行到这一步时的页码算'));
+    }
+    wrap.appendChild(ob);
+  });
+  return wrap;
+}
+
 function chips(step){
   var box=el('div','chips');
-  step.tools.forEach(function(t){
+  step.tools.forEach(function(t,i){
+    if(step.mutex && i>0) box.appendChild(el('span','or','或'));
     var is=on(step.id,t.id);
     var locked=!is && total()>=MAX_TOOLS;
     var b=el('button','chip'+(locked?' locked':''));
