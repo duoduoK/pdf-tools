@@ -1,0 +1,60 @@
+# AGENTS.md — 给接手这个项目的 AI
+
+**每次新会话先读这份 + `README.md`，不要重新摸索，不要问已经在文件里写清楚的事。**
+
+## 这是个什么项目
+
+`index.html` + `main.js` + `core.js` + `pdflib.js` 组成的**纯前端 PDF 拼版工具**，13 个工具，
+部署在 GitHub Pages（`duoduoK/pdf-tools`）。没有构建步骤、没有框架、没有 npm 依赖。
+所有 PDF 处理在浏览器里用 pdf-lib 完成，禁止引入任何上传/后端方案。
+
+## 三条硬规矩（违反过一次，别再犯）
+
+1. **加库先算账。** `index.html` 体积红线 ~641 KB / 启动 ~72 ms。要内联新库前，先用
+   `~/.workbuddy/skills/single-file-html-perf` 的方法实测「它值多少 ms」，报给用户再决定。
+   1.41 MB 的 pdf.js 已经被删过两次，**不要第三次加回来**。
+2. **新模式分发放进 try。** `btnEl.onclick` 中整段模式分发在 try/catch 里（main.js L1688 附近）。
+   漏在外面 → 异常变未捕获 rejection → 页面永远「处理中…」→ 用户以为卡死。
+3. **改完必须两端验收。** 电脑（Chrome）+ 手机（390×844 模拟或真机）。三处最易只在一边坏：
+   下载行为、CSS 断点、手机内存（>200 MB 文件）。
+
+## 改代码的路径
+
+| 要改什么 | 动哪里 |
+|---|---|
+| 界面、卡片、文案、CSS | 只动 `index.html` |
+| 工具逻辑、生成算法 | `main.js`（生成函数命名 `xxxGenerate()`） |
+| 文字左对齐算法 | `core.js` **和** `justify_core.js`（内容必须一致） |
+| 离线单文件版 | 不手改，跑 `python3 tools/build_single.py` 重新生成 |
+
+加工具照 `README.md` 的「7 步」走，别自创顺序。
+
+## 已知的坑（都在 `docs/技术档案.md` 有展开，这里只列触发条件）
+
+- 用 `MediaBox` 算尺寸 → 扫描版/跨页版出错。**一律 `CropBox`**，用 `visibleBoxOf()` / `normalizedVisibleBox()`。
+- 直接追加内容流做叠印 → 源流里的 `cm` 跨流延续，只盖住一部分页。**先 `page.node.normalizedEntries()`**。
+- 嵌入子区域（半页、跨页拆分）→ 忘了减去 bbox 原点，画出另一半。矩阵用 `[1,0,0,1,-bbox.left,-bbox.bottom]`。
+- `/Rotate=180` 的页 → 上下颠倒。旋转要**烘焙进 embedPage 的 transformationMatrix**，不要用 `drawPage({rotate})`（支点在 (0,0)，内容会被推出页面）。
+- 诊断 embedPage 崩溃时先调了 `page.Contents()` → 绕过 flate 解码，bug 不复现。**别先碰它。**
+- 从内联 HTML 里 `new Function` 提函数 → 忘了立即调用 `(...)()`，传进 PDF 的是函数 → 矩阵 NaN → 内容画飞。
+- 自动两端对齐的 PDF 是「逐字符 `Tm` + 空格独立块」型；Span 型本来就不是两端对齐，判「无需修」是对的。
+
+## 验证怎么做（别凭感觉）
+
+- **语法**：`node --check main.js core.js justify_core.js`
+- **功能**：起 8770 端口，用真实 PDF 跑一遍；产物用 PyMuPDF（fitz）核页数、逐页文本差异、渲染抽页目视。
+- **几何**：核验 dpi **≥150**（45 dpi 会把淡边缘判成偏移，出现过 -6.28pt 的假阳性）。
+- **文件大小**：输出远小于输入先别慌，可能是图像去重（`garbage=4` 收掉重复图像流），要核引用数一致。
+
+## 跟用户怎么打交道
+
+- 结论带数据（像素、毫秒、KB、页数），不说「应该没问题」。
+- 改动用**对比表**（改前 → 改后）汇报，让他一眼核对手改有没有被吃掉。
+- 他会在意「手机端能不能用」「会不会变慢」「体积有没有涨」——主动给这三个数。
+- 定稿前不做版本号、不写变更记录；定稿后才算正式变更。
+- 对外动作（push、发布、发给别人）先问一句。
+
+## 当前未完成
+
+- 12-05 的 `normalizedVisibleBox` / `placeCopiedPage`（修倒置框，影响 A4切小、靠边放放）**还没推上线**。
+- 离线单文件版需要在发布前重新生成一次，保持与拆分版同步。

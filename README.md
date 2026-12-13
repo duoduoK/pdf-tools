@@ -1,34 +1,114 @@
-# pdf-tools
+# PDF 工具集（pdf-tools）
 
-PDF 小工具集，纯前端、本机处理。线上：https://duoduok.github.io/pdf-tools/
+纯前端 PDF 拼版 / 印刷预处理工具。**PDF 全程在浏览器本地处理，不上传、不联网、不扣额度。**
+单个 `index.html` + 三个 js，无构建步骤、无框架、无依赖安装。
 
-## 文件结构（2026-11-30 性能优化后）
+- 线上：https://duoduok.github.io/pdf-tools/
+- 仓库：`duoduoK/pdf-tools`，分支 `main`（本目录已带 git 历史）
+- 工具数：13
 
-| 文件 | 作用 |
-|---|---|
-| `index.html` | 页面结构 + 样式（39KB，gzip 后约 11KB） |
-| `pdflib.js` | pdf-lib 库（524KB，gzip 后 206KB）—— 不要手改 |
-| `core.js` | 文字左对齐的核心算法（独立可维护版） |
-| `main.js` | 全部工具逻辑 + UI 交互（90KB） |
-| `justify_core.js` | core.js 的源码备份（供外部复用/技能引用，页面不加载它） |
-| `离线单文件版_PDF工具集.html` | 拆分前的单文件版，双击即可离线用（658KB） |
+---
 
-**注意**：`core.js` 与 `justify_core.js` 内容相同，改算法时两处都要同步。
-`离线单文件版_PDF工具集.html` 由拆分版内联三个 js 生成（含全部工具与优化），双击即可离线用；改动主版本后需重新内联生成，保持两份同步。
+## 30 秒跑起来
 
-## 文字左对齐工具
+```bash
+cd /Users/kanata/WorkBuddy/PDF工具集
+python3 -m http.server 8770
+# 打开 http://localhost:8770/
+```
 
-上传 PDF 后会**立即校验**是否可编辑文本 PDF：抽样若干页检查内容流里是否有 `BT...ET` 文本块与 `Tj/TJ` 操作符。扫描图片版会在提交前提示「只有可编辑文本 PDF 支持调整。」并禁用生成按钮。校验复用上传时已解析的文档，不额外解析。
+端口**固定用 8770**（8765 上曾有僵死进程）。也可以直接 `./tools/serve.sh`。
 
-## 为什么拆分
+---
 
-GitHub Pages 会对 `.js` 自动 gzip + 长缓存，但对 HTML 的缓存较短。拆分后：
-- 首次访问：和单文件版一样（都要下载约 246KB gzip）
-- 二次访问：HTML 11KB + 三个 JS 全部走缓存，**首屏从 3.5 秒降到 53ms**（4G 模拟实测）
+## 文件结构
 
-另外加了内联 SVG favicon，去掉每次访问的 favicon.ico 404 请求。
+| 文件 | 作用 | 能不能手改 |
+|---|---|---|
+| `index.html` | 页面结构 + 全部 CSS（39 KB） | ✅ 改 UI 只动这里 |
+| `main.js` | 13 个工具的全部逻辑 + 交互（95 KB） | ✅ 主战场 |
+| `core.js` | 文字左对齐核心算法（5.4 KB） | ✅ 页面加载的是它 |
+| `justify_core.js` | 与 `core.js` **内容完全相同**，供技能/外部复用 | ✅ 改算法时两处同步 |
+| `pdflib.js` | pdf-lib 压缩版（524 KB） | ❌ 第三方库，别手改 |
+| `离线单文件版_PDF工具集.html` | 三个 js 内联后的成品，双击离线用 | ❌ 由脚本生成 |
+| `scripts/*.py` | 算法原型（Python），调试/验证用，不进网页 | ✅ |
+| `tools/build_single.py` | 生成离线单文件版 | ✅ |
+| `docs/` | 技术档案 / 开发日志 / 发布流程 | ✅ 持续追加 |
 
-## 性能相关改动（2026-11-30）
+---
 
-- 护眼 / 文字左对齐：改为复用已解析的 PDF 缓存，保存后立即 `dropSrcCache()`，省掉一次完整 PDF 解析（大文件数百毫秒）。
-- 源 PDF 解析缓存 `_srcCache` 在上传时填充，生成时复用；>80MB 文件生成后自动丢弃。
+## 改代码前必须知道的三条
+
+1. **加第三方库先算账。** 体积红线：`index.html` 目标 ~641 KB、启动 ~72 ms。
+   实测 1.41 MB 的 pdf.js 无论怎么内联都要 +220~330 ms 启动——唯一解是别加。
+2. **新增模式的逻辑分发放进 try。** `btnEl.onclick` 里整段分发被包在 try 中（见 main.js L1688），
+   漏在外面会让异常变成未捕获的 promise 拒绝，页面永远停在「处理中…」，看起来像卡死。
+3. **本地电脑端 + 手机端都验过再发。** 下载行为、CSS 断点、内存占用三处最容易只在一边坏。
+
+---
+
+## 13 个工具
+
+| 分组 | 工具 | mode | 生成函数 |
+|---|---|---|---|
+| 拼版折书 | 一张一折 | `fold` | 共用 `btnEl.onclick` 主链路 |
+| | 四张一折 | `fold4` | 同上 |
+| | 六张一折 | `fold6` | 同上 |
+| | 整体对折 | `booklet` | 同上 |
+| | 折页复原 | `unfold` | `unfoldGenerate()` |
+| 书皮 | 书皮 | `cover` | `coverGenerate()` |
+| 页面 | 提取 | `extract` | `extractGenerate()` |
+| | A4 切小 | `a4tob5` | `a4tob5Generate()` |
+| | 靠边放放 | `edgeplace` | `edgeplaceGenerate()` |
+| | 增删PDF | `editpdf` | `editpdfGenerate()` |
+| | 标记页码 | `pagenum` | `pagenumGenerate()` |
+| | 文字左对齐 | `justify` | `justifyGenerate()` |
+| | 假装护眼 | `eyecare` | `eyecareGenerate()` |
+
+---
+
+## 加一个新工具：7 步
+
+以当年加「文字左对齐」为例，照抄这个顺序不会漏：
+
+1. **`index.html` 加卡片**：在对应分组里加 `<div class="mode" data-mode="xxx">` + 图标 + `.t` 标题。
+2. **`main.js` 的 `TOOL_META`**（L46）加一项：`{ group, intro }`，`intro` 是类别框下方显示的说明。
+3. **`index.html` 加选项块**：`<div id="xxxBlock">`（默认 `display:none`）+ 该工具的说明 `<div id="xxxHow">`。
+4. **`showMode()`**（L303）加分支：进该模式时显示 `xxxBlock`、隐藏其他块。
+5. **写 `xxxGenerate()`**：拿到 `fileObj` → `loadPdf()` → `PDFDocument.create()` → 逐页 `safeEmbedPage`/`placeCopiedPage` → `finalizeDoc(out, name)`。
+6. **`btnEl.onclick`**（L1688 的 try 内）加一行分发：`if (current === 'xxx'){ await xxxGenerate(); afterGen(); return; }`。
+7. **需要「叠加护眼」就登记**：把 mode 加进 `EC_STACKABLE`（L1436）；不需要就别加。
+
+`finalizeDoc()` 负责叠护眼色 + 触发下载 + 命名；`afterGen()` 负责复位状态和清缓存（>80 MB 会 `dropSrcCache()`）。
+
+---
+
+## 关键内部约定
+
+- **页 = 打印纸**。「一页一折」= 1 张纸折一次（4 个 PDF 页/张）。
+- 所有取尺寸的地方都用 **CropBox**（`visibleBoxOf()` / `normalizedVisibleBox()`），不用 MediaBox —— 扫描版和倒置框全靠这个兜住。
+- 倒置框（负宽高）先摆正再算缩放，否则内容飞出页面。
+- 源 PDF 解析结果按 File 缓存（`_srcCache`）：`loadPdf(file)` 复用，`loadPdf(file, true)` 强制重解析（就地改写源的「假装护眼」必须用 true）。
+- 下载兜底 `window.open` 只给手机微信/QQ；桌面只走一次 `a.click()`，否则会下两份。
+
+---
+
+## 发布
+
+```bash
+# 1) 本地验收（电脑 + 手机）
+# 2) 重新生成离线单文件版
+python3 tools/build_single.py
+# 3) 提交 + 推送（Pages 约 1 分钟生效）
+git add -A && git commit -m "..." && git push
+```
+
+细节与踩坑（含 token / credential.helper 抢凭证问题）见 `docs/发布流程.md`。
+
+---
+
+## 现在的状态（2026-12-13）
+
+- 本地 `main.js` 已含 12-05 的「倒置 MediaBox/CropBox」修复（`normalizedVisibleBox` / `placeCopiedPage`），**尚未推送**。
+- `git status` 会看到 `main.js` 已修改 —— 这是正常状态，不是脏改动。
+- 想比对线上差了什么：`git diff main.js`。
