@@ -46,6 +46,10 @@
 - **左对齐专用**：`scripts/test_justify_browser.js` 自动跑「选模式→上传→生成→收下载→核页数」，
   改了 `core.js` / `justify_core.js` 必跑。跑法见 `README.md`「左对齐回归测试」。
   puppeteer-core 装在隔离工作区（`/Users/kanata/.workbuddy/binaries/node/workspace`），项目里**不要**建 node_modules。
+- **回归比对**：`python3 scripts/cmp_pdf.py 旧.pdf 新.pdf` —— 比页数 / 每页尺寸 / 逐页文本，
+  改造前后各跑一次就能确认「行为没变」。拼版类文本顺序会变，加 `--geometry-only` 只比几何。
+- **自动跑单个工具**：`node scripts/smoke_tools.js --tool <mode> --pdf <路径> --out /tmp/x --set k=v`
+  （走真实浏览器：选模式→上传→设参数→生成→收下载）。依赖 8770 服务 + 隔离工作区的 puppeteer-core。
 - **几何**：核验 dpi **≥150**（45 dpi 会把淡边缘判成偏移，出现过 -6.28pt 的假阳性）。
 - **文件大小**：输出远小于输入先别慌，可能是图像去重（`garbage=4` 收掉重复图像流），要核引用数一致。
 

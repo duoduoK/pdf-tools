@@ -1371,12 +1371,15 @@ async function editpdfGenerate(){
 // 折页复原：把折页拼版后的 PDF 反向拆回原始单页顺序。
 // 折页工具输出：每一页 = 一张纸的一个面，横向并排 2 个原始页（左 = 配对里的 L，右 = R）。
 // 复原 = 取出每页左/右半，按 pairsFor(mode, 2×张数) 的同一张配对表回填到原始页号。
-async function unfoldGenerate(){
-  if (!fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
-  const src = await loadPdf(fileObj);
+// 折页复原：把「折页拼版后的 PDF」反向拆回原始单页顺序。
+// opts（可选）：链条模式传入 { srcDoc, foldType, chain:true }；不传时行为与原来完全一致。
+async function unfoldGenerate(opts){
+  opts = opts || {};
+  const src = opts.srcDoc || await loadPdf(fileObj);
+  if (!src){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
   const S = src.getPageCount();
   if (!S){ msgEl.textContent = '这个 PDF 没有可处理的页面'; return; }
-  const mode = (unfoldMode === 'fold4' || unfoldMode === 'whole') ? unfoldMode : 'fold';
+  const mode = opts.foldType || ((unfoldMode === 'fold4' || unfoldMode === 'whole') ? unfoldMode : 'fold');
   const total = S * 2;
   const pairs = pairsFor(mode, total);
 
@@ -1426,6 +1429,10 @@ async function unfoldGenerate(){
     if (emb) page.drawPage(emb, { x: 0, y: 0, width: W, height: H });
   }
 
+  if (opts.chain){
+    // 链条模式：只返回文档，不下载、不写提示条
+    return { doc: out, meta: { pages: total, warn: warn } };
+  }
   const base = fileObj.name.replace(/\.pdf$/i, '');
   await finalizeDoc(out, base + '_复原.pdf');
   msgEl.textContent = '✅ 已还原：' + S + ' 张折页 → ' + total + ' 个原始页，开始下载。' + warn + ecSuffix();
