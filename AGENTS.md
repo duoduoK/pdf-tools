@@ -43,6 +43,9 @@
 
 - **语法**：`node --check main.js core.js justify_core.js`
 - **功能**：起 8770 端口，用真实 PDF 跑一遍；产物用 PyMuPDF（fitz）核页数、逐页文本差异、渲染抽页目视。
+- **左对齐专用**：`scripts/test_justify_browser.js` 自动跑「选模式→上传→生成→收下载→核页数」，
+  改了 `core.js` / `justify_core.js` 必跑。跑法见 `README.md`「左对齐回归测试」。
+  puppeteer-core 装在隔离工作区（`/Users/kanata/.workbuddy/binaries/node/workspace`），项目里**不要**建 node_modules。
 - **几何**：核验 dpi **≥150**（45 dpi 会把淡边缘判成偏移，出现过 -6.28pt 的假阳性）。
 - **文件大小**：输出远小于输入先别慌，可能是图像去重（`garbage=4` 收掉重复图像流），要核引用数一致。
 
@@ -56,5 +59,5 @@
 
 ## 当前未完成
 
-- 12-05 的 `normalizedVisibleBox` / `placeCopiedPage`（修倒置框，影响 A4切小、靠边放放）**还没推上线**。
-- 离线单文件版需要在发布前重新生成一次，保持与拆分版同步。
+- 12-05 的 `normalizedVisibleBox` / `placeCopiedPage`（修倒置框，影响 A4切小、靠边放放）**已提交 5123b0c，但还没推上线**（远端仍在 a0e2d8f = 12-01）。
+- 离线单文件版已与源码同步（`build_single.py --check` 通过，sha e8b3b491c0fd）；发布前再跑一次确认。

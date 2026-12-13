@@ -12,7 +12,7 @@
 ## 30 秒跑起来
 
 ```bash
-cd /Users/kanata/WorkBuddy/PDF工具集
+cd /Users/kanata/WorkBuddy/pdf工具集
 python3 -m http.server 8770
 # 打开 http://localhost:8770/
 ```
@@ -32,6 +32,7 @@ python3 -m http.server 8770
 | `pdflib.js` | pdf-lib 压缩版（524 KB） | ❌ 第三方库，别手改 |
 | `离线单文件版_PDF工具集.html` | 三个 js 内联后的成品，双击离线用 | ❌ 由脚本生成 |
 | `scripts/*.py` | 算法原型（Python），调试/验证用，不进网页 | ✅ |
+| `scripts/test_justify_browser.js` | 左对齐的浏览器回归测试（puppeteer 驱动本机 Chrome） | ✅ |
 | `tools/build_single.py` | 生成离线单文件版 | ✅ |
 | `docs/` | 技术档案 / 开发日志 / 发布流程 | ✅ 持续追加 |
 
@@ -93,6 +94,24 @@ python3 -m http.server 8770
 
 ---
 
+## 左对齐回归测试（改了 `core.js` 就跑）
+
+左对齐改一次就可能悄悄失效——词距看着「差不多」、缩进丢了一行、大文件静默超时，肉眼翻 PDF 都看不出来。
+`scripts/test_justify_browser.js` 走真实浏览器链路：选模式 → 上传 → 生成 → 收下载 → 核产物。
+
+```bash
+# 1) 先起服务（8770）
+bash tools/serve.sh &
+# 2) 跑测试（puppeteer-core 装在隔离工作区，不需要项目装 node_modules）
+NODE_PATH=/Users/kanata/.workbuddy/binaries/node/workspace/node_modules \
+  node scripts/test_justify_browser.js --pdf ~/样本.pdf --verify
+```
+
+它会核：面板是否显示、按钮禁用/启用时机、完成提示是否可判定、产物是否真的落盘、页数是否一致、控制台有无 JS 报错。
+退出码 0 = 通过。`--verify` 需要 PyMuPDF（managed venv 里已装）。
+
+---
+
 ## 发布
 
 ```bash
@@ -109,6 +128,6 @@ git add -A && git commit -m "..." && git push
 
 ## 现在的状态（2026-12-13）
 
-- 本地 `main.js` 已含 12-05 的「倒置 MediaBox/CropBox」修复（`normalizedVisibleBox` / `placeCopiedPage`），**尚未推送**。
-- `git status` 会看到 `main.js` 已修改 —— 这是正常状态，不是脏改动。
-- 想比对线上差了什么：`git diff main.js`。
+- 本地已提交 `5123b0c`（整理项目结构 + 纳入 12-05 倒置框修复），**工作区干净**。
+- 远端 `origin/main` 还停在 `a0e2d8f`（12-01 版），**这批改动尚未推送** → 线上还是 12-01 的行为。
+- 想比对线上差了什么：`git log --oneline origin/main..main`。
