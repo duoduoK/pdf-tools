@@ -1119,8 +1119,11 @@ async function extractGenerate(){
 }
 
 // A4 切 B5：把每页 PDF 内容按原比例居中放进所选 B5 框，整张落在 A4 白纸上（打印后裁边得 B5）
-async function a4tob5Generate(){
-  if (!fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
+// A4 切小：把内容按比例缩进 A4 上的内页框（B5/A5），打印后裁边即得小册子。
+// opts（可选）：链条模式传入 { srcDoc, inner:'small'|'large'|'a5', place:'center'|'edge', k66, chain:true }
+async function a4tob5Generate(opts){
+  opts = opts || {};
+  if (!opts.srcDoc && !fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
   if (isHarmonyOS && (inWeChat || inQQ)){
     msgEl.textContent = '⚠️ 当前是鸿蒙系统的微信 / QQ 内置浏览器，无法直接保存文件。\n请点右上角「···」→「在浏览器打开」（华为浏览器或 Chrome），重新打开本页后再点“生成新 PDF”即可下载。';
     return;
@@ -1132,14 +1135,15 @@ async function a4tob5Generate(){
     const a4w = 210 * MM, a4h = 297 * MM;                 // A4 白纸（pt）
     const SIZES = { small:[176,250], large:[182,257], a5:[148,210] };   // 内页尺寸（mm）
     const SIZELABEL = { small:'小B5', large:'大B5', a5:'A5' };
-    const key = a4tob5Size;
+    const key = opts.inner || a4tob5Size;
     const [baseW, baseH] = SIZES[key];
-    const K66 = a4tob5ScaleK66 ? (1 / 0.9705) : 1;       // 66党放大：抵消小程序 97.05% 压缩
+    const k66On = (opts.k66 === undefined) ? a4tob5ScaleK66 : !!opts.k66;
+    const K66 = k66On ? (1 / 0.9705) : 1;               // 66党放大：抵消小程序 97.05% 压缩
     const bwMm = baseW * K66, bhMm = baseH * K66;
     const bw = bwMm * MM, bh = bhMm * MM;
-    const edge = (a4tob5PlaceMode === 'edge');           // 顶格左右交替：需沿长边双面，只裁右+下
+    const edge = ((opts.place || a4tob5PlaceMode) === 'edge');  // 顶格左右交替：需沿长边双面，只裁右+下
 
-    const src = await loadPdf(fileObj);
+    const src = opts.srcDoc || await loadPdf(fileObj);
     const N = src.getPageCount();
 
     // 旋转页会让"缩放 + 平移"的坐标基准错乱，先明确拦下（书类内页几乎不会有）
@@ -1173,6 +1177,7 @@ async function a4tob5Generate(){
       try { page.node.delete(PDFName.of('CropBox')); } catch (e) {}
       out.addPage(page);
     });
+    if (opts.chain) return { doc: out, meta: { pages: N, inner: SIZELABEL[key], wMm: bwMm, hMm: bhMm, edge: edge, k66: k66On } };
     await finalizeDoc(out, 'A4切小_' + fileObj.name);
     const placeTip = edge
       ? `顶格左右交替：内页框贴纸张上边，奇数页贴左边、偶数页贴右边。\n用 A4 纸「沿长边双面」打印后，沿【右边 + 下边】两刀裁切即得 ${SIZELABEL[key]}，无需裁四边。`
@@ -1186,8 +1191,11 @@ async function a4tob5Generate(){
 }
 
 // 靠边放放：非标准比例内页，按原比例最大化放入所选底页（A4 / 大B5），靠边摆放（奇数页靠右、偶数页靠左，垂直居中）。
-async function edgeplaceGenerate(){
-  if (!fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
+// 靠边放放：把内容按原比例最大化放进底页并靠边（奇数页靠右、偶数页靠左）。
+// opts（可选）：链条模式传入 { srcDoc, base:'a4'|'b5', chain:true }；不传时行为与原来一致。
+async function edgeplaceGenerate(opts){
+  opts = opts || {};
+  if (!opts.srcDoc && !fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
   if (isHarmonyOS && (inWeChat || inQQ)){
     msgEl.textContent = '⚠️ 当前是鸿蒙系统的微信 / QQ 内置浏览器，无法直接保存文件。\n请点右上角「···」→「在浏览器打开」（华为浏览器或 Chrome），重新打开本页后再点“生成新 PDF”即可下载。';
     return;
@@ -1198,10 +1206,10 @@ async function edgeplaceGenerate(){
     const MM = 2.834645669;
     const PAPERS = { a4:[210,297], b5:[182,257] };        // 底页尺寸（mm）
     const PAPELABEL = { a4:'A4', b5:'大B5' };
-    const key = edgeplaceSize;
+    const key = opts.base || edgeplaceSize;
     const [pwMm, phMm] = PAPERS[key];
     const pw = pwMm * MM, ph = phMm * MM;                 // 底页（pt）
-    const src = await loadPdf(fileObj);
+    const src = opts.srcDoc || await loadPdf(fileObj);
     const N = src.getPageCount();
 
     // 旋转页会让"缩放 + 平移"的坐标基准错乱，先明确拦下（书类内页几乎不会有）
@@ -1229,6 +1237,7 @@ async function edgeplaceGenerate(){
       try { page.node.delete(PDFName.of('CropBox')); } catch (e) {}
       out.addPage(page);
     });
+    if (opts.chain) return { doc: out, meta: { pages: N, sheet: PAPELABEL[key], wMm: pwMm, hMm: phMm } };
     await finalizeDoc(out, '靠边_' + fileObj.name);
     msgEl.textContent = `✅ 已生成：${N} 页内容，每页按原比例最大化放入 ${PAPELABEL[key]}（${pwMm}×${phMm} mm），奇数页靠右、偶数页靠左（垂直居中）。\n用 ${PAPELABEL[key]} 纸打印后，沿内容外侧边裁切即可，左册装订不影响阅读。` + ecSuffix();
   } catch (e) {
@@ -1486,14 +1495,16 @@ async function applyEyecareToDoc(doc, hex){
 }
 
 // 标记页码：给源 PDF 指定页码范围逐页加页码（底部居中 / 页角奇右偶左）
-async function pagenumGenerate(){
-  if (!fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
+// opts（可选）：链条模式传入 { srcDoc, from, to, pos:'center'|'corner', chain:true }
+async function pagenumGenerate(opts){
+  opts = opts || {};
+  if (!opts.srcDoc && !fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
   if (isHarmonyOS && (inWeChat || inQQ)){
     msgEl.textContent = '⚠️ 当前是鸿蒙系统的微信 / QQ 内置浏览器，无法直接保存文件。\n请点右上角「···」→「在浏览器打开」（华为浏览器或 Chrome），重新打开本页后再点“生成新 PDF”即可下载。';
     return;
   }
-  const s = parseInt(pnStartEl.value, 10);
-  const e = parseInt(pnEndEl.value, 10);
+  const s = Number.isInteger(opts.from) ? opts.from : parseInt(pnStartEl.value, 10);
+  const e = Number.isInteger(opts.to) ? opts.to : parseInt(pnEndEl.value, 10);
   if (!Number.isInteger(s) || !Number.isInteger(e) || s < 1 || e < s){
     msgEl.textContent = '⚠️ 请填写有效的起始 / 结束页码（起始 ≤ 结束，且都 ≥ 1）。';
     return;
@@ -1501,7 +1512,7 @@ async function pagenumGenerate(){
   btnEl.disabled = true;
   msgEl.textContent = '处理中…（PDF 越大越慢，请稍候）';
   try {
-    const src = await loadPdf(fileObj);
+    const src = opts.srcDoc || await loadPdf(fileObj);
     const N = src.getPageCount();
     if (e > N){
       msgEl.textContent = '⚠️ 结束页码超出范围：文件共 ' + N + ' 页，最大可填 ' + N + '。';
@@ -1512,7 +1523,7 @@ async function pagenumGenerate(){
     const PT_PER_CM = 28.34645669;            // 1cm = 28.3465pt（1pt = 1/72 inch）
     const bottomMargin = 1.0 * PT_PER_CM;     // 距底边 1cm
     const sideMargin   = 1.0 * PT_PER_CM;     // 距外侧边 1cm
-    const isCorner = (pnPos === 'corner');
+    const isCorner = ((opts.pos || pnPos) === 'corner');
     const size = isCorner ? 9 : 8;            // 页角 9pt / 居中 8pt
     const color = rgb(0, 0, 0);
     let marked = 0;
@@ -1542,6 +1553,7 @@ async function pagenumGenerate(){
         marked++;
       }
     }
+    if (opts.chain) return { doc: out, meta: { pages: N, marked: marked, from: s, to: e } };
     await finalizeDoc(out, 'pagenum_' + fileObj.name);
     msgEl.textContent = '✅ 已在第 ' + s + '–' + e + ' 页底部添加页码（共 ' + marked + ' 页标记，页码从 1 自增：第 ' + s + ' 页显示 1），开始下载。' + ecSuffix();
   } catch (err) {
@@ -1602,11 +1614,16 @@ async function eyecareGenerate(){
 }
 
 // 文字左对齐：逐页读取内容流 → 统一词距 → 写回 → 保存
-async function justifyGenerate(){
-  if (!fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
+// 文字左对齐：把两端对齐改成左对齐 + 统一词距（就地改写内容流）。
+// opts（可选）：链条模式传入 { srcDoc, tight: 5|8|12|20, chain:true }
+// 注意：这个工具是「就地改写」，会直接改传进来的 doc —— 链条里上一步的文档到这里就不再需要了。
+async function justifyGenerate(opts){
+  opts = opts || {};
+  if (!opts.srcDoc && !fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
   if (typeof JustifyCore === 'undefined'){ msgEl.textContent = '修正模块未能加载，请刷新页面重试。'; return; }
   // 复用缓存文档省一次解析；本函数会就地改写内容流，保存后清缓存（见函数末尾）
-  const src = await loadPdf(fileObj, false);
+  const src = opts.srcDoc || await loadPdf(fileObj, false);
+  const tight = Number.isInteger(opts.tight) ? opts.tight : justifyPct;
   const N = src.getPageCount();
   if (!N){ msgEl.textContent = '这个 PDF 没有可处理的页面'; return; }
 
@@ -1628,7 +1645,7 @@ async function justifyGenerate(){
   }
 
   // 2) 统计 + 改写
-  const res = JustifyCore.justifyStreams(streams, justifyPct);
+  const res = JustifyCore.justifyStreams(streams, tight);
   const changed = res.streams.filter((s, i) => s !== streams[i]).length;
   if (!changed){
     msgEl.textContent = '未检测到两端对齐排版：这个 PDF 可能已经是左对齐，或不是逐字符定位的文本版（扫描图片版不适用）。未做改动。';
@@ -1676,13 +1693,16 @@ async function justifyGenerate(){
     src.context.assign(refs[t.i], ns);
   }
 
-  // 4) 保存
+  // 4) 链条模式：不保存、不下载，直接把就地改写后的文档交出去
+  dropSrcCache();  // 源文档内容流已被就地改写，丢弃缓存（链条持有的 doc 仍有效）
+  if (opts.chain) return { doc: src, meta: { pages: N, changed: changed, spaces: res.stats.spaces } };
+
+  // 5) 单工具模式：保存 + 下载
   const outBytes = await src.save({ objectsPerTick: 500 });
-  dropSrcCache();  // 源文档内容流已被就地改写，丢弃缓存
   const blob = new Blob([outBytes], { type:'application/pdf' });
   const base = fileObj.name.replace(/\.pdf$/i, '');
   doDownload(blob, base + '_左对齐词距统一.pdf');
-  msgEl.textContent = '✅ 已修正 ' + changed + ' 页：两端对齐 → 左对齐，词距统一（p' + justifyPct + '，共 '
+  msgEl.textContent = '✅ 已修正 ' + changed + ' 页：两端对齐 → 左对齐，词距统一（p' + tight + '，共 '
     + res.stats.spaces + ' 处空格）。段落缩进与首字下沉保留，开始下载。';
 }
 
