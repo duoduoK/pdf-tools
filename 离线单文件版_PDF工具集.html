@@ -1752,7 +1752,11 @@ async function coverGenerate(){
 }
 
 // 归一化页面可见区（CropBox；缺失时用 MediaBox），并把倒置框（负宽高）摆正。
-// —— 有些 PDF 的 MediaBox/CropBox 是倒置的（y0 > y1），直接用 getSize() 会得到负高度，缩放后内容会飞出页面。
+// —— 有些 PDF 的框是倒置的（y0 > y1）。2026-12-05 实测有两种坏法，别只防一种：
+//    ① MediaBox 倒置 [595 842 0 0]：getSize() 直接返回 -595×-842 → 缩放系数为负 → 内容镜像并飞出页面。
+//    ② CropBox 倒置（MediaBox 正常）：getSize() 走 MediaBox 拿到正数，尺寸没错，
+//       但原点变成 (595,842)，拿 cb.x/cb.y 做平移就把内容推出页外（空白页或只剩一角）。
+//    统一 min/max 摆正后，尺寸和原点两个坑一起解决。
 function normalizedVisibleBox(page){
   let b;
   try { b = page.getCropBox(); } catch (e) { b = page.getMediaBox(); }
