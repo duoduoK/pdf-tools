@@ -1248,18 +1248,28 @@ async function edgeplaceGenerate(opts){
 }
 
 // 增删 PDF：在原始文件基础上批量 增加 / 删减 / 替换（三种可一次同时完成；所有页码均指原始文件页码）
-async function editpdfGenerate(){
-  if (!fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
+// 增删 PDF：删页 / 插空白页 / 插别的 PDF / 替换单页。
+// opts（可选）：链条模式传入 { srcDoc, ops:['add'|'del'], del, addAt, blank, addCount, addFileObj, chain:true }
+// 注意：单工具模式下一次算完（插入位置按原文件页码）；链条里若要「先删后增」，编排层会调用两次。
+async function editpdfGenerate(opts){
+  opts = opts || {};
+  const _ops = opts.ops ? new Set(opts.ops) : editpdfOps;
+  const _delRaw = (opts.del !== undefined) ? String(opts.del) : (editpdfDelPages ? editpdfDelPages.value : '');
+  const _addAtRaw = (opts.addAt !== undefined) ? String(opts.addAt) : (editpdfAddPos ? editpdfAddPos.value : '');
+  const _addFileObj = opts.addFileObj || editpdfAddFileObj;
+  const _blankOn = (opts.blank !== undefined) ? !!opts.blank : !!(editpdfAddBlank && editpdfAddBlank.checked);
+  const _blankCount = (opts.addCount !== undefined) ? String(opts.addCount) : ((editpdfAddBlankCount && editpdfAddBlankCount.value) || '1');
+  if (!opts.srcDoc && !fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
   if (isHarmonyOS && (inWeChat || inQQ)){
     msgEl.textContent = '⚠️ 当前是鸿蒙系统的微信 / QQ 内置浏览器，无法直接保存文件。\n请点右上角「···」→「在浏览器打开」（华为浏览器或 Chrome），重新打开本页后再点“生成新 PDF”即可下载。';
     return;
   }
-  if (editpdfOps.size === 0){ msgEl.textContent = '⚠️ 请至少选择一种处理方式（增加 / 删减 / 替换）。'; return; }
+  if (_ops.size === 0){ msgEl.textContent = '⚠️ 请至少选择一种处理方式（增加 / 删减 / 替换）。'; return; }
 
   btnEl.disabled = true;
   msgEl.textContent = '处理中…（PDF 越大越慢，请稍候）';
   try {
-    const src = await loadPdf(fileObj);
+    const src = opts.srcDoc || await loadPdf(fileObj);
     const N = src.getPageCount();
     const out = await PDFDocument.create();
 
@@ -1275,8 +1285,8 @@ async function editpdfGenerate(){
 
     // ---- 删减 ----
     const delSet = new Set();
-    if (editpdfOps.has('del')){
-      const raw = editpdfDelPages.value.trim();
+    if (_ops.has('del')){
+      const raw = _delRaw.trim();
       if (!raw){ msgEl.textContent = '⚠️ 已选「删减」，请填写要删减的页码（多个用逗号分隔（英文逗号或中文逗号「，」均可））。'; btnEl.disabled=false; return; }
       for (const tok of raw.split(/[,，]/)){
         const p = parseInt(tok.trim(), 10);
@@ -1288,7 +1298,7 @@ async function editpdfGenerate(){
     // ---- 替换（上传单页 PDF，替换列出的每一页）----
     let repItem = null;            // { emb, pageW, pageH, drawW, drawH, drawX, drawY }
     const repTargets = [];
-    if (editpdfOps.has('rep')){
+    if (_ops.has('rep')){
       const raw = editpdfRepPages.value.trim();
       if (!raw){ msgEl.textContent = '⚠️ 已选「替换」，请填写要替换的页码（多个用逗号分隔（英文逗号或中文逗号「，」均可））。'; btnEl.disabled=false; return; }
       if (!editpdfRepFileObj){ msgEl.textContent = '⚠️ 已选「替换」，请上传替换用的单页 PDF。'; btnEl.disabled=false; return; }
@@ -1309,19 +1319,19 @@ async function editpdfGenerate(){
     // ---- 增加（上传 PDF 可多页 / 或插入空白页，插入到原文件指定页之后）----
     let addPages = null;           // { pos, pages:[{emb,cb}...] }
     let addBlank = 0;              // 本次插入的空白页数
-    if (editpdfOps.has('add')){
-      const pos = parseInt(editpdfAddPos.value.trim(), 10);
-      if (!Number.isInteger(pos) || pos < 0 || pos > N){ msgEl.textContent = '⚠️ 插入位置无效：「' + editpdfAddPos.value + '」应为 0 ~ ' + N + '（0 = 插到最前，k = 插到第 k 页之后）。'; btnEl.disabled=false; return; }
+    if (_ops.has('add')){
+      const pos = parseInt(_addAtRaw.trim(), 10);
+      if (!Number.isInteger(pos) || pos < 0 || pos > N){ msgEl.textContent = '⚠️ 插入位置无效：「' + _addAtRaw + '」应为 0 ~ ' + N + '（0 = 插到最前，k = 插到第 k 页之后）。'; btnEl.disabled=false; return; }
       const pages = [];
-      if (editpdfAddBlank && editpdfAddBlank.checked){
+      if (_blankOn){
         // 二选一：插入空白页（尺寸 = 原文件第 1 页，无内容）
-        const n = parseInt((editpdfAddBlankCount && editpdfAddBlankCount.value) || '1', 10);
+        const n = parseInt(_blankCount, 10);
         if (!Number.isInteger(n) || n < 1){ msgEl.textContent = '⚠️ 已选「增加空白 PDF」，空白页数应为 ≥ 1 的整数。'; btnEl.disabled=false; return; }
         for (let i = 0; i < n; i++) pages.push(makeItem(null, refW, refH, refW, refH));
         addBlank = n;
       } else {
-        if (!editpdfAddFileObj){ msgEl.textContent = '⚠️ 已选「增加」，请上传要插入的 PDF，或勾选「增加空白 PDF」。'; btnEl.disabled=false; return; }
-        const addSrc = await loadPdf(editpdfAddFileObj);
+        if (!_addFileObj){ msgEl.textContent = '⚠️ 已选「增加」，请上传要插入的 PDF，或勾选「增加空白 PDF」。'; btnEl.disabled=false; return; }
+        const addSrc = await loadPdf(_addFileObj);
         for (let i = 0; i < addSrc.getPageCount(); i++){
           const pg = addSrc.getPage(i);
           const cb = visibleBoxOf(pg);
@@ -1354,6 +1364,10 @@ async function editpdfGenerate(){
       if (it.emb) np.drawPage(it.emb, { x: it.drawX, y: it.drawY, width: it.drawW, height: it.drawH });
     }
 
+    if (opts.chain){
+      return { doc: out, meta: { pages: outItems.length, srcPages: N, added: addPages ? addPages.pages.length : 0,
+        blank: addBlank, deleted: delSet.size, replaced: repTargets.length } };
+    }
     await finalizeDoc(out, '增删PDF_' + fileObj.name);
 
     const toMM = v => Math.round(v / 2.834645669);
@@ -1575,15 +1589,27 @@ function ecFileSuffix(hex){
 }
 
 // 生成收尾：若勾选“叠加护眼色”且当前主工具可叠加，先在输出文档上叠印护眼，再保存下载。
-async function finalizeDoc(out, baseName){
+// 序列化 + （可选）叠护眼：只产出字节，不碰下载 —— 链条模式要靠这个只算不存
+async function saveDoc(out, baseName){
   let name = baseName;
   if (ecOverlayChk && ecOverlayChk.checked){
     await applyEyecareToDoc(out, eyecareColorEl && eyecareColorEl.value);
     name = baseName.replace(/\.pdf$/i, ecFileSuffix(eyecareColorEl && eyecareColorEl.value) + '.pdf');
   }
   const outBytes = await out.save({ objectsPerTick: 500 });
-  doDownload(new Blob([outBytes], { type:'application/pdf' }), name);
-  return name;
+  return { bytes: outBytes, name: name };
+}
+
+// 只触发下载，不做别的
+function downloadPdf(bytes, name){
+  doDownload(new Blob([bytes], { type:'application/pdf' }), name);
+}
+
+// 单工具模式的出口：序列化 + 下载，返回最终文件名（行为与拆分前完全一致）
+async function finalizeDoc(out, baseName){
+  const r = await saveDoc(out, baseName);
+  downloadPdf(r.bytes, r.name);
+  return r.name;
 }
 
 // 成功提示后缀：叠加护眼时附一句说明
@@ -1706,35 +1732,20 @@ async function justifyGenerate(opts){
     + res.stats.spaces + ' 处空格）。段落缩进与首字下沉保留，开始下载。';
 }
 
-btnEl.onclick = async () => {
-  // 仅鸿蒙系统的微信/QQ 内置浏览器拦截下载，避免“暂无可用打开方式”死路；其他系统照常
-  if (isHarmonyOS && (inWeChat || inQQ)){
-    msgEl.textContent = '⚠️ 当前是鸿蒙系统的微信 / QQ 内置浏览器，无法直接保存文件。\n请点右上角「···」→「在浏览器打开」（华为浏览器或 Chrome），重新打开本页后再点“生成新 PDF”即可下载。';
-    return;
-  }
-  genState = 'busy'; updateStepper();
-  msgEl.textContent = '处理中…（PDF 越大越慢，请稍候，勿关闭页面）';
-  // 整段分发都包进 try/catch：否则某个模式在 try 之外抛错会变成「未捕获的 promise 拒绝」，
-  // 页面不留任何提示、永远停在“处理中…”，用户看到的就是「卡住、没反应」。
-  try {
-  if (current === 'editpdf'){ await editpdfGenerate(); afterGen(); return; }
-  if (current === 'extract'){ await extractGenerate(); afterGen(); return; }
-  if (current === 'cover'){ await coverGenerate(); afterGen(); return; }
-  if (current === 'a4tob5'){ await a4tob5Generate(); afterGen(); return; }
-  if (current === 'edgeplace'){ await edgeplaceGenerate(); afterGen(); return; }
-  if (current === 'eyecare'){ await eyecareGenerate(); afterGen(); return; }
-  if (current === 'unfold'){ await unfoldGenerate(); afterGen(); return; }
-  if (current === 'pagenum'){ await pagenumGenerate(); afterGen(); return; }
-  if (current === 'justify'){ await justifyGenerate(); afterGen(); return; }
-  if (!fileObj) { msgEl.textContent = '请先选一个 PDF 文件'; genState = 'idle'; updateStepper(); return; }
+// 拼版折书：一张一折 / 四张一折 / 六张一折 / 整体对折。
+// opts（可选）：链条模式传入 { mode:'fold'|'fold4'|'fold6'|'booklet', split, srcDoc, name, chain:true }
+// 说明：这段原本内联在 btnEl.onclick 里，是流程工具中唯一没有独立函数的；抽出来供两种模式共用。
+async function foldGenerate(opts){
+  opts = opts || {};
+  const mode = opts.mode || current;
   btnEl.disabled = true;
   msgEl.textContent = '处理中…（PDF 越大越慢，请稍候）';
   try {
-    const src = await loadPdf(fileObj);
+    const src = opts.srcDoc || await loadPdf(fileObj);
     const N = src.getPageCount();
     const out = await PDFDocument.create();
     const splitSpreadsEl = document.getElementById('splitSpreads');
-    const doSplit = !!(splitSpreadsEl && splitSpreadsEl.checked);
+    const doSplit = (opts.split === undefined) ? !!(splitSpreadsEl && splitSpreadsEl.checked) : !!opts.split;
     const firstRot = src.getPage(0).getRotation().angle;
     const firstCb = visibleBoxOf(src.getPage(0));
     // 以第一页“旋转后”尺寸作为整版基准（拼版假定同方向；90/270 需交换宽高）
@@ -1784,13 +1795,14 @@ btnEl.onclick = async () => {
     const U = emb.length;                          // “书页”总数（跨页已拆开）
     const total = Math.ceil(U / 4) * 4;            // 向上取到 4 的倍数（多出的位置留空）
 
-    for (const [L, R] of pairsFor(current, total)) {
+    for (const [L, R] of pairsFor(mode, total)) {
       const page = out.addPage([2 * W, H]);
       if (L - 1 < U) page.drawPage(emb[L - 1], { x: 0, y: 0, width: W, height: H });
       if (R - 1 < U) page.drawPage(emb[R - 1], { x: W, y: 0, width: W, height: H });
     }
 
-    await finalizeDoc(out, (current === 'booklet' ? 'booklet_' : current === 'fold4' ? 'fold4_' : current === 'fold6' ? 'fold6_' : 'fold_') + fileObj.name);
+    if (opts.chain) return { doc: out, meta: { bookPages: U, outPages: total / 2, sheets: total / 4, spreadCnt: spreadCnt, singleCnt: singleCnt } };
+    await finalizeDoc(out, (mode === 'booklet' ? 'booklet_' : mode === 'fold4' ? 'fold4_' : mode === 'fold6' ? 'fold6_' : 'fold_') + (opts.name || fileObj.name));
     const splitNote = spreadCnt > 0
       ? '\n📖 跨页版已自动拆分：' + spreadCnt + ' 个横版跨页 → ' + (spreadCnt * 2) + ' 个书页 + ' + singleCnt + ' 个整页 = 共 ' + U + ' 页书（每张输出页 = 2 个书页）。'
       : '';
@@ -1800,6 +1812,33 @@ btnEl.onclick = async () => {
   } finally {
     btnEl.disabled = false;
     afterGen();
+  }
+}
+
+btnEl.onclick = async () => {
+  // 仅鸿蒙系统的微信/QQ 内置浏览器拦截下载，避免“暂无可用打开方式”死路；其他系统照常
+  if (isHarmonyOS && (inWeChat || inQQ)){
+    msgEl.textContent = '⚠️ 当前是鸿蒙系统的微信 / QQ 内置浏览器，无法直接保存文件。\n请点右上角「···」→「在浏览器打开」（华为浏览器或 Chrome），重新打开本页后再点“生成新 PDF”即可下载。';
+    return;
+  }
+  genState = 'busy'; updateStepper();
+  msgEl.textContent = '处理中…（PDF 越大越慢，请稍候，勿关闭页面）';
+  // 整段分发都包进 try/catch：否则某个模式在 try 之外抛错会变成「未捕获的 promise 拒绝」，
+  // 页面不留任何提示、永远停在“处理中…”，用户看到的就是「卡住、没反应」。
+  try {
+  if (current === 'editpdf'){ await editpdfGenerate(); afterGen(); return; }
+  if (current === 'extract'){ await extractGenerate(); afterGen(); return; }
+  if (current === 'cover'){ await coverGenerate(); afterGen(); return; }
+  if (current === 'a4tob5'){ await a4tob5Generate(); afterGen(); return; }
+  if (current === 'edgeplace'){ await edgeplaceGenerate(); afterGen(); return; }
+  if (current === 'eyecare'){ await eyecareGenerate(); afterGen(); return; }
+  if (current === 'unfold'){ await unfoldGenerate(); afterGen(); return; }
+  if (current === 'pagenum'){ await pagenumGenerate(); afterGen(); return; }
+  if (current === 'justify'){ await justifyGenerate(); afterGen(); return; }
+  if (current === 'fold' || current === 'fold4' || current === 'fold6' || current === 'booklet'){
+    if (!fileObj){ msgEl.textContent = '请先选一个 PDF 文件'; genState = 'idle'; updateStepper(); return; }
+    await foldGenerate({});
+    return;
   }
   } catch (e) {
     // 兜底：任何模式（含护眼/折页复原）在 try 外抛错都给出可见提示，避免静默卡死
