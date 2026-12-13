@@ -59,5 +59,9 @@
 
 ## 当前未完成
 
-- 12-05 的 `normalizedVisibleBox` / `placeCopiedPage`（修倒置框，影响 A4切小、靠边放放）**已提交 5123b0c，但还没推上线**（远端仍在 a0e2d8f = 12-01）。
-- 离线单文件版已与源码同步（`build_single.py --check` 通过，sha e8b3b491c0fd）；发布前再跑一次确认。
+- **本地与远端历史分叉**：远端 `main` = `8b08806`（已含 12-05 倒置框修复，线上生效）；
+  本地另有 `5123b0c` / `94d7f7c` / `c2f7c91` 三个提交（文档、脚本、注释），源码内容与远端一致。
+  要把本地成果合回去必须 `git merge origin/main`，不能直接 push（会被拒）。
+- ⚠️ **线上离线单文件版过期**：远端那份是 `a0e2d8f` 时构建的（661600 B，`normalizedVisibleBox` **0 处**），
+  含修复的是本地这份（648.4 KB）。下次发布务必 `python3 tools/build_single.py` 后一起提交。
+- 判断「线上到底有没有」时，**先 `git fetch` 再看 `origin/main`**；只读本地引用会拿到过期快照（这个坑踩过）。

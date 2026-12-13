@@ -126,8 +126,12 @@ git add -A && git commit -m "..." && git push
 
 ---
 
-## 现在的状态（2026-12-13）
+## 现在的状态（2026-12-13，已实测核对线上）
 
-- 本地已提交 `5123b0c`（整理项目结构 + 纳入 12-05 倒置框修复），**工作区干净**。
-- 远端 `origin/main` 还停在 `a0e2d8f`（12-01 版），**这批改动尚未推送** → 线上还是 12-01 的行为。
-- 想比对线上差了什么：`git log --oneline origin/main..main`。
+- **线上（GitHub Pages）已经是含 12-05 倒置框修复的版本**：远端 `main` = `8b08806`，
+  实测 `https://duoduok.github.io/pdf-tools/main.js` → 200、95082 B、含 `normalizedVisibleBox` 3 处。
+- **本地与远端历史分叉**：内容基本一致（5 个源文件里只有 `main.js` 差一段注释），
+  但本地多了 `README/AGENTS/docs/scripts/tools`，远端多了 6 个提交（含倒置框修复）。
+  → 同步要 **merge**，不是 fast-forward。
+- ⚠️ **线上「离线单文件版」是过期的**（`a0e2d8f` 时构建，661600 B，**0 处** `normalizedVisibleBox`）。
+  双击离线包用的人，A4切小 / 靠边放放遇到倒置框仍会踩空白页。本地版本已重建（含修复）。
