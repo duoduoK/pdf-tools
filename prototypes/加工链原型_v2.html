@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PDF 加工链 · 交互原型 v2</title>
+<style>
+:root{
+  --bg:#faf9f6; --card:#fff; --line:#e4e1d8; --line2:#cfcabd;
+  --ink:#23221e; --ink2:#5f5d55; --ink3:#8b887d;
+  --accent:#2f6f5e; --accent-bg:#e8f2ee; --accent-line:#9dc7b8;
+  --warn:#a3541d; --warn-bg:#fdf1e5; --warn-line:#efc9a2;
+  --r:12px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--ink);padding:0 0 60px;
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+header{padding:20px 0 10px}
+h1{font-size:17px;font-weight:600;margin:0 0 4px}
+.sub{font-size:12.5px;color:var(--ink3);margin:0}
+.seg{display:inline-flex;background:#efede6;border-radius:10px;padding:3px;gap:2px;margin-top:14px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:var(--ink2);font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.demo{margin-left:10px;border:1px dashed var(--line2);background:transparent;color:var(--ink2);font:inherit;font-size:12.5px;padding:7px 12px;border-radius:9px;cursor:pointer;vertical-align:middle}
+.demo:hover{border-color:var(--accent-line);color:var(--accent)}
+.toast{
+  margin-top:12px;padding:9px 12px;border-radius:9px;font-size:12.5px;
+  background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);
+  display:none;
+}
+.toast.show{display:block}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.stage-hd{display:flex;align-items:flex-start;gap:10px;margin-bottom:11px}
+.num{flex:0 0 24px;height:24px;border-radius:50%;background:#efede6;color:var(--ink2);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.stage.on .num{background:var(--accent);color:#fff}
+.stage-t{font-size:14.5px;font-weight:600;margin:0}
+.stage-d{font-size:12.5px;color:var(--ink3);margin:2px 0 0}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tool{
+  border:1px solid var(--line2);background:#fff;border-radius:10px;padding:8px 12px;
+  cursor:pointer;font:inherit;font-size:13px;color:var(--ink2);
+  display:flex;align-items:center;gap:7px;text-align:left;
+}
+.tool:hover{border-color:var(--ink3)}
+.tool[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent-line);color:var(--accent);font-weight:500}
+.tool.locked{opacity:.42;cursor:not-allowed}
+.tick{width:14px;height:14px;border:1.5px solid var(--line2);border-radius:4px;flex:0 0 14px;position:relative}
+.tool[aria-pressed="true"] .tick{background:var(--accent);border-color:var(--accent)}
+.tool[aria-pressed="true"] .tick::after{content:"";position:absolute;left:3.5px;top:1px;width:4px;height:7px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(42deg)}
+.tool-note{font-size:12px;color:var(--ink3);font-weight:400;margin-left:2px}
+
+.params{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);display:none}
+.params.show{display:block}
+.pgroup{margin-bottom:12px}
+.pgroup:last-child{margin-bottom:0}
+.pgroup-hd{font-size:12px;color:var(--ink3);margin-bottom:7px}
+.param{display:flex;align-items:center;gap:10px;margin-bottom:7px;flex-wrap:wrap}
+.param label{font-size:12.5px;color:var(--ink2);min-width:66px}
+.param input,.param select{font:inherit;font-size:13px;padding:6px 9px;border:1px solid var(--line2);border-radius:8px;background:#fff;color:var(--ink);min-width:118px}
+.param .unit{font-size:12px;color:var(--ink3)}
+.param.hide{display:none}
+.phint{font-size:12px;color:var(--ink3);margin:2px 0 0}
+
+.count{font-size:12px;color:var(--ink3);margin-top:10px}
+.count b{color:var(--accent)}
+.count.full b{color:var(--warn)}
+
+.sum{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.sum h3{font-size:13px;font-weight:600;margin:0 0 10px;color:var(--ink2)}
+.kv{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;border-bottom:1px dashed var(--line)}
+.kv:last-of-type{border-bottom:0}
+.kv b{font-weight:600;text-align:right}
+.warns{margin:10px 0 0;padding:0;list-style:none}
+.warns li{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);border-radius:9px;padding:8px 10px;font-size:12.5px;margin-top:7px}
+.ec{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--ink2)}
+.ec input{width:16px;height:16px;accent-color:var(--accent)}
+.go{width:100%;margin-top:14px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-size:14px;font-weight:500;padding:12px;cursor:pointer}
+.go:disabled{background:#d9d6cd;color:#8b887d;cursor:not-allowed}
+
+.cols{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:900px){.cols{grid-template-columns:1fr 340px;align-items:start}.sum{position:sticky;top:16px}}
+
+.chain{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:12px}
+.chain h3{font-size:12.5px;font-weight:600;margin:0 0 8px;color:var(--ink2)}
+.chain ol{margin:0;padding-left:18px;font-size:13px;color:var(--ink2)}
+.chain li{margin:3px 0}
+.chain li span{color:var(--ink3);font-size:12px}
+
+.line{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.line:last-child{border-bottom:0}
+.line-num{flex:0 0 20px;height:20px;border-radius:50%;background:#efede6;color:var(--ink2);font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;margin-top:2px}
+.line.on .line-num{background:var(--accent);color:#fff}
+.line-b{flex:1;min-width:0}
+.line-t{font-size:13px;font-weight:500;color:var(--ink2);margin:0 0 2px}
+.line-d{font-size:11.5px;color:var(--ink3);margin:0 0 6px}
+.mini-tools{display:flex;flex-wrap:wrap;gap:6px}
+.mini{border:1px solid var(--line2);background:#fff;border-radius:8px;padding:4px 9px;font:inherit;font-size:12.5px;color:var(--ink2);cursor:pointer}
+.mini[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent-line);color:var(--accent);font-weight:500}
+.mini.locked{opacity:.42;cursor:not-allowed}
+.active-mark{font-size:11px;color:var(--accent);margin-left:4px}
+
+.stepper{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:4px}
+.step-btn{flex:1 0 auto;min-width:122px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;cursor:pointer;font:inherit}
+.step-btn .sn{font-size:11.5px;color:var(--ink3)}
+.step-btn .st{font-size:13px;font-weight:500;color:var(--ink2);margin-top:1px}
+.step-btn.active{border-color:var(--accent-line);background:var(--accent-bg)}
+.step-btn.active .st{color:var(--accent)}
+.bar{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;margin-top:12px;display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--ink2)}
+.bar b{color:var(--ink)}
+.bar .go{width:auto;margin:0 0 0 auto;padding:10px 22px}
+.legend{font-size:12px;color:var(--ink3);margin:18px 0 0;padding:12px 14px;background:#f3f1ea;border-radius:10px}
+.legend b{color:var(--ink2);font-weight:500}
+.panel-hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.panel-hd h3{font-size:13px;font-weight:600;margin:0;color:var(--ink2)}
+.panel-hd .tag{font-size:11.5px;color:var(--accent)}
+.noparam{font-size:12.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>PDF 加工链 · 交互原型 v2</h1>
+    <p class="sub">固定 4 段 · 每段限定工具 · 最多选 4 个工具 · 只在末端输出一份 PDF</p>
+    <div class="seg" id="seg">
+      <button data-v="A" aria-pressed="true">A 单列竖排</button>
+      <button data-v="B" aria-pressed="false">B 桌面双栏</button>
+      <button data-v="C" aria-pressed="false">C 横向步骤条</button>
+    </div>
+    <button class="demo" id="demoBtn">载入示例链条（复原 → 增删 → 切小 → 一页一折）</button>
+    <div class="toast" id="toast"></div>
+  </header>
+
+  <div id="app"></div>
+
+  <div class="legend">
+    <b>原型只解决界面，不接真实 PDF。</b> 数字按规则算：增删改页数 → 页码不改页数 → 切小/靠边把纸张变 A4 → 拼版按 4 页一张折算张数。
+  </div>
+</div>
+
+<script>
+var MAX_TOOLS = 4;
+
+var STAGES = [
+  { id:1, name:'前置处理', desc:'改内容或页序，必须在页数、纸张变化之前',
+    tools:[
+      {id:'unfold', name:'折页复原', note:'把折好的页序还原'},
+      {id:'justify', name:'文字左对齐', note:'两端对齐改左对齐、统一词距'}
+    ]},
+  { id:2, name:'页数与页码', desc:'先把页数定死，再打页码 —— 页码之后会跟着第 3 段一起缩放',
+    tools:[
+      {id:'editpdf', name:'增删 PDF', note:'删页 / 插空白 / 插别的 PDF',
+        params:[
+          {k:'del', label:'删除页码', type:'text', value:'3,7,9-12', ph:'如 3,7,9-12'},
+          {k:'addMode', label:'增加方式', type:'select', value:'不增加', options:['不增加','插入空白页','插入 PDF']},
+          {k:'addCount', label:'空白页数', type:'text', value:'2', showIf:function(v){return v.addMode==='插入空白页';}},
+          {k:'addAt', label:'插入位置', type:'select', value:'末尾', options:['末尾','最前','指定页后'], showIf:function(v){return v.addMode!=='不增加';}}
+        ]},
+      {id:'pagenum', name:'标记页码', note:'每页打页码',
+        params:[
+          {k:'start', label:'起始页', type:'text', value:'1'},
+          {k:'pos', label:'位置', type:'select', value:'右下', options:['右下','底部居中']},
+          {k:'numSize', label:'字号', type:'select', value:'12 pt', options:['10 pt','12 pt','14 pt']}
+        ]}
+    ]},
+  { id:3, name:'纸张处理', desc:'只改纸张，不改页数；内容会被缩放进来',
+    tools:[
+      {id:'a4tob5', name:'A4 切小', note:'内容缩进 B5 框，裁边即得小册子',
+        params:[{k:'tgtSize', label:'目标尺寸', type:'select', value:'B5 148×210', options:['B5 148×210','A5 148×210']}]},
+      {id:'edgeplace', name:'靠边放放', note:'顶格到纸张上边，奇左偶右',
+        params:[{k:'align', label:'对齐', type:'select', value:'顶格', options:['顶格','居中']}]}
+    ]},
+  { id:4, name:'拼版折书', desc:'最后一步，页序会被打乱拼到 A4（复原不在这一段）',
+    tools:[
+      {id:'fold', name:'一页一折', note:'1 张纸折一次，4 页/张'},
+      {id:'fold4', name:'四张一折', note:'4 张纸一起折，16 页/节'},
+      {id:'fold6', name:'六张一折', note:'6 张纸一起折，24 页/节'},
+      {id:'booklet', name:'整体对折', note:'整本骑马钉嵌套'}
+    ]}
+];
+
+var SRC = { name:'RAZ-1合订本.pdf', pages:161, mb:16.4 };
+var state = {
+  variant:'A', activeStage:1, ec:false,
+  sel:{1:[], 2:[], 3:[], 4:[]},
+  vals:{ del:'3,7,9-12', addMode:'不增加', addCount:'2', addAt:'末尾',
+         start:'1', pos:'右下', tgtSize:'B5 148×210', numSize:'12 pt' }
+};
+var DEMO = {1:['unfold'], 2:['editpdf'], 3:['a4tob5'], 4:['fold']};
+function loadDemo(){
+  state.sel = {1:DEMO[1].slice(), 2:DEMO[2].slice(), 3:DEMO[3].slice(), 4:DEMO[4].slice()};
+  state.activeStage = 2;
+  paint();
+}
+
+function toolById(id){
+  for (var i=0;i<STAGES.length;i++){
+    var s = STAGES[i];
+    for (var j=0;j<s.tools.length;j++) if (s.tools[j].id===id) return {tool:s.tools[j], stage:s};
+  }
+  return null;
+}
+function totalSelected(){
+  var n = 0;
+  for (var k in state.sel) n += state.sel[k].length;
+  return n;
+}
+function isOn(stageId, toolId){ return state.sel[stageId].indexOf(toolId) >= 0; }
+
+function toast(msg){
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show';
+  clearTimeout(t._t);
+  t._t = setTimeout(function(){ t.className = 'toast'; }, 2200);
+}
+function toggle(stageId, toolId){
+  var arr = state.sel[stageId];
+  var i = arr.indexOf(toolId);
+  if (i >= 0){ arr.splice(i,1); }
+  else {
+    if (totalSelected() >= MAX_TOOLS){
+      toast('最多只能选 ' + MAX_TOOLS + ' 个工具（当前已选 ' + MAX_TOOLS + '）。先取消一个再选。');
+      return;
+    }
+    arr.push(toolId);
+  }
+  state.activeStage = stageId;
+  paint();
+}
+
+function countDel(spec){
+  if (!spec) return 0;
+  var n = 0;
+  spec.split(/[,，\s]+/).forEach(function(part){
+    if (!part) return;
+    var m = part.match(/^(\d+)\s*[-~]\s*(\d+)$/);
+    if (m){
+      var a = +m[1], b = +m[2];
+      if (b >= a) n += b - a + 1;
+    } else if (/^\d+$/.test(part)) n += 1;
+  });
+  return n;
+}
+
+function calc(){
+  var picked = [];
+  STAGES.forEach(function(s){ s.tools.forEach(function(t){ if (isOn(s.id,t.id)) picked.push(t.id); }); });
+
+  var pages = SRC.pages;
+  var del = 0, add = 0, editNote = '';
+  if (isOn(2,'editpdf')){
+    del = Math.min(countDel(state.vals.del), SRC.pages - 1);
+    var mode = state.vals.addMode;
+    if (mode === '插入空白页') add = Math.max(0, parseInt(state.vals.addCount,10) || 0);
+    if (mode === '插入 PDF') add = 8;
+    pages = Math.max(1, SRC.pages - del + add);
+    editNote = '删 ' + del + ' 页' + (add ? ' + 加 ' + add + ' 页' : '') + ' → ' + pages + ' 页';
+  }
+
+  var sheet = '原尺寸';
+  if (isOn(3,'a4tob5') || isOn(3,'edgeplace')) sheet = 'A4 210×297';
+
+  var foldId = null;
+  ['fold','fold4','fold6','booklet'].forEach(function(x){ if (isOn(4,x)) foldId = x; });
+  var sheets = null, outPages = pages;
+  if (foldId){ sheets = Math.ceil(pages/4); outPages = sheets*4; sheet = 'A4 210×297'; }
+
+  var warns = [];
+  if ((isOn(3,'a4tob5')||isOn(3,'edgeplace')) && foldId)
+    warns.push('第 3 段已经把内容放到 A4，第 4 段再拼版会二次缩放：内容最终约 A5 的 71%，先用第一页试印确认。');
+  if (foldId && pages % 4 !== 0)
+    warns.push('当前 ' + pages + ' 页不是 4 的倍数，拼版会补 ' + (outPages-pages) + ' 页空白，成品 ' + outPages + ' 页。');
+  if (isOn(2,'pagenum') && (isOn(3,'a4tob5')||isOn(3,'edgeplace'))){
+    var ratio = isOn(3,'a4tob5') ? 0.71 : 0.94;
+    warns.push('页码在第 2 段贴、第 3 段还要缩放，' + state.vals.numSize + ' 实际会打成约 ' +
+      (parseInt(state.vals.numSize,10) * ratio).toFixed(1) + ' pt。要么按成品尺寸给字号，要么接受它变小。');
+  }
+  if (state.vals.addMode === '插入 PDF' && isOn(2,'editpdf'))
+    warns.push('「插入 PDF」需要第二份文件：链条要在第 2 段多一个上传入口。');
+
+  return {
+    picked:picked, pages:pages, outPages:outPages, sheets:sheets, sheet:sheet,
+    secs:picked.length*2.4 + 1.2, warns:warns, foldId:foldId, editNote:editNote,
+    del:del, add:add
+  };
+}
+
+function el(tag, cls, html){
+  var d = document.createElement(tag);
+  if (cls) d.className = cls;
+  if (html != null) d.innerHTML = html;
+  return d;
+}
+
+function chip(stage, t, withNote){
+  var on = isOn(stage.id, t.id);
+  var locked = !on && totalSelected() >= MAX_TOOLS;
+  var b = el('button', 'tool' + (on?'':'') + (locked?' locked':''));
+  b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  b.innerHTML = '<span class="tick"></span><span>' + t.name + '</span>' +
+    (withNote ? '<span class="tool-note">' + t.note + '</span>' : '');
+  b.onclick = function(){ toggle(stage.id, t.id); };
+  return b;
+}
+
+function paramRow(t, p, onchange){
+  var row = el('div', 'param');
+  var visible = p.showIf ? p.showIf(state.vals) : true;
+  if (!visible) row.className = 'param hide';
+  var lb = document.createElement('label');
+  lb.textContent = p.label;
+  row.appendChild(lb);
+  var input;
+  if (p.type === 'select'){
+    input = document.createElement('select');
+    p.options.forEach(function(o){
+      var op = document.createElement('option');
+      op.textContent = o; op.value = o;
+      if (o === state.vals[p.k]) op.selected = true;
+      input.appendChild(op);
+    });
+    input.onchange = function(e){ state.vals[p.k] = e.target.value; paint(); };
+  } else {
+    input = document.createElement('input');
+    input.type = 'text';
+    input.value = state.vals[p.k];
+    if (p.ph) input.placeholder = p.ph;
+    input.oninput = function(e){ state.vals[p.k] = e.target.value; onchange && onchange(); };
+  }
+  row.appendChild(input);
+  return row;
+}
+
+function paramsBlock(stage, opts){
+  opts = opts || {};
+  var box = el('div', 'params');
+  var chosen = stage.tools.filter(function(t){ return isOn(stage.id, t.id) && t.params; });
+  if (!chosen.length) return box;
+  box.className = 'params show';
+  chosen.forEach(function(t){
+    var g = el('div', 'pgroup');
+    g.appendChild(el('div','pgroup-hd', t.name + ' 的设置'));
+    var c = calc();
+    t.params.forEach(function(p){
+      var extra = null;
+      if (t.id === 'editpdf' && p.k === 'del'){
+        extra = function(){ paint(); };
+      }
+      var row = paramRow(t, p, extra);
+      g.appendChild(row);
+      if (t.id === 'editpdf' && p.k === 'addCount' && state.vals.addMode === '插入空白页'){
+        g.appendChild(el('p','phint','插入后共 ' + (SRC.pages - c.del + c.add) + ' 页'));
+      }
+    });
+    if (t.id === 'editpdf' && c.editNote) g.appendChild(el('p','phint', c.editNote));
+    if (t.id === 'pagenum') g.appendChild(el('p','phint','页码会跟着第 3 段一起缩放'));
+    if (t.id === 'a4tob5') g.appendChild(el('p','phint','「目标尺寸」决定内容缩放到多大，纸张始终是 A4'));
+    box.appendChild(g);
+  });
+  return box;
+}
+
+function summaryCard(){
+  var c = calc();
+  var box = el('div','sum');
+  var rows = [
+    ['源文件', SRC.name],
+    ['源页数', SRC.pages + ' 页 / ' + SRC.mb + ' MB'],
+    ['已选工具', c.picked.length + ' / ' + MAX_TOOLS + ' 个'],
+    ['执行步数', c.picked.length ? c.picked.length + ' 步' : '未选'],
+    ['输出页数', c.outPages + ' 页' + (c.sheets ? '（' + c.sheets + ' 张纸）' : '')],
+    ['输出纸张', c.sheet],
+    ['预计耗时', '约 ' + c.secs.toFixed(1) + ' 秒']
+  ];
+  box.innerHTML = '<h3>生成摘要</h3>' + rows.map(function(r){
+    return '<div class="kv"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>';
+  }).join('');
+  if (c.warns.length){
+    var ul = el('ul','warns');
+    c.warns.forEach(function(w){ ul.appendChild(el('li', null, w)); });
+    box.appendChild(ul);
+  }
+  var lab = el('label','ec');
+  lab.innerHTML = '<input type="checkbox"' + (state.ec?' checked':'') + '><span>生成后叠加护眼底色</span>';
+  lab.querySelector('input').onchange = function(e){ state.ec = e.target.checked; };
+  box.appendChild(lab);
+  var btn = el('button','go', c.picked.length ? '生成最终 PDF' : '至少选一步');
+  btn.disabled = !c.picked.length;
+  box.appendChild(btn);
+  return box;
+}
+
+function counter(){
+  var n = totalSelected();
+  var p = el('p','count' + (n>=MAX_TOOLS?' full':''));
+  p.innerHTML = '已选 <b>' + n + ' / ' + MAX_TOOLS + '</b> 个工具' + (n>=MAX_TOOLS ? ' · 已达上限' : '');
+  return p;
+}
+
+function stageCard(stage, i, withNote, withParams, withCounter){
+  var card = el('section','stage' + (state.sel[stage.id].length ? ' on':''));
+  card.innerHTML = '<div class="stage-hd"><div class="num">' + (i+1) + '</div>' +
+    '<div><p class="stage-t">' + stage.name + '</p><p class="stage-d">' + stage.desc + '</p></div></div>';
+  var tools = el('div','tools');
+  stage.tools.forEach(function(t){ tools.appendChild(chip(stage, t, withNote)); });
+  card.appendChild(tools);
+  if (withCounter) card.appendChild(counter());
+  if (withParams) card.appendChild(paramsBlock(stage));
+  return card;
+}
+
+// ---------- A：单列竖排，参数内联在流里 ----------
+function paintA(){
+  var app = document.getElementById('app');
+  app.innerHTML = '';
+  STAGES.forEach(function(s,i){ app.appendChild(stageCard(s,i,true,true,false)); });
+  app.appendChild(counter());
+  var sum = summaryCard();
+  sum.style.marginTop = '12px';
+  app.appendChild(sum);
+}
+
+// ---------- B：桌面双栏，左侧只有清单，参数集中在右侧 ----------
+function paintB(){
+  var app = document.getElementById('app');
+  app.innerHTML = '';
+  var cols = el('div','cols');
+  var left = el('div');
+
+  var list = el('div','card');
+  list.style.padding = '6px 16px';
+  STAGES.forEach(function(s,i){
+    var line = el('div','line' + (state.activeStage===s.id ? ' on':''));
+    var head = el('div','line-b');
+    head.innerHTML = '<p class="line-t">' + s.name +
+      (state.activeStage===s.id ? '<span class="active-mark">· 右侧编辑中</span>' : '') + '</p>' +
+      '<p class="line-d">' + s.desc + '</p>';
+    var mt = el('div','mini-tools');
+    s.tools.forEach(function(t){
+      var on = isOn(s.id,t.id);
+      var locked = !on && totalSelected() >= MAX_TOOLS;
+      var b = el('button','mini' + (locked?' locked':''));
+      b.setAttribute('aria-pressed', on?'true':'false');
+      b.textContent = t.name;
+      b.onclick = function(){ toggle(s.id, t.id); };
+      mt.appendChild(b);
+    });
+    head.appendChild(mt);
+    line.appendChild(el('div','line-num', String(i+1)));
+    line.appendChild(head);
+    line.onclick = function(e){ if (e.target.classList.contains('mini')) return; state.activeStage = s.id; paint(); };
+    list.appendChild(line);
+  });
+  left.appendChild(list);
+  left.appendChild(counter());
+  left.appendChild(el('p','phint','点段名切换右侧参数；点工具名直接勾选 / 取消。'));
+  cols.appendChild(left);
+
+  var right = el('div');
+  var cur = null;
+  STAGES.forEach(function(s){ if (s.id === state.activeStage) cur = s; });
+  var panel = el('div','card');
+  panel.style.padding = '14px 16px';
+  panel.style.marginBottom = '12px';
+  var hd = el('div','panel-hd','<h3>' + cur.name + ' · 参数</h3><span class="tag">第 ' + (STAGES.indexOf(cur)+1) + ' 段</span>');
+  panel.appendChild(hd);
+  var pb = paramsBlock(cur);
+  if (!pb.classList.contains('show')){
+    panel.appendChild(el('p','noparam','这一段还没选工具，左边点一个。'));
+  } else {
+    pb.className = 'params show';
+    pb.style.borderTop = '0';
+    pb.style.paddingTop = '0';
+    pb.style.marginTop = '0';
+    panel.appendChild(pb);
+  }
+  right.appendChild(panel);
+
+  var sum = summaryCard();
+  right.appendChild(sum);
+  cols.appendChild(right);
+  app.appendChild(cols);
+}
+
+// ---------- C：横向步骤条，只显示当前段 ----------
+function paintC(){
+  var app = document.getElementById('app');
+  app.innerHTML = '';
+  var bar = el('div','stepper');
+  STAGES.forEach(function(s,i){
+    var names = s.tools.filter(function(t){ return isOn(s.id,t.id); }).map(function(t){ return t.name; });
+    var b = el('button','step-btn' + (state.activeStage===s.id?' active':''));
+    b.innerHTML = '<div class="sn">第 ' + (i+1) + ' 步 · ' + (names.length ? names.join(' + ') : '未选') + '</div>' +
+      '<div class="st">' + s.name + '</div>';
+    b.onclick = function(){ state.activeStage = s.id; paint(); };
+    bar.appendChild(b);
+  });
+  app.appendChild(bar);
+
+  var cur = null;
+  STAGES.forEach(function(s){ if (s.id === state.activeStage) cur = s; });
+  app.appendChild(stageCard(cur, STAGES.indexOf(cur), true, true, true));
+
+  var c = calc();
+  if (c.warns.length){
+    var ul = el('ul','warns');
+    c.warns.forEach(function(w){ ul.appendChild(el('li',null,w)); });
+    app.appendChild(ul);
+  }
+  var bot = el('div','bar');
+  bot.innerHTML = '<span>已选 <b>' + c.picked.length + '/' + MAX_TOOLS + '</b></span>' +
+    '<span>输出 <b>' + c.outPages + ' 页</b>' + (c.sheets ? ' / <b>' + c.sheets + ' 张</b>' : '') + '</span>' +
+    '<span>纸张 <b>' + c.sheet + '</b></span>' +
+    '<span>约 <b>' + c.secs.toFixed(1) + 's</b></span>';
+  var ec = el('label','ec');
+  ec.style.margin = '0';
+  ec.innerHTML = '<input type="checkbox"' + (state.ec?' checked':'') + '><span>护眼</span>';
+  ec.querySelector('input').onchange = function(e){ state.ec = e.target.checked; paint(); };
+  bot.appendChild(ec);
+  var go = el('button','go', c.picked.length ? '生成最终 PDF' : '至少选一步');
+  go.disabled = !c.picked.length;
+  bot.appendChild(go);
+  app.appendChild(bot);
+}
+
+function paint(){
+  if (state.variant === 'A') paintA();
+  else if (state.variant === 'B') paintB();
+  else paintC();
+}
+
+document.getElementById('demoBtn').addEventListener('click', loadDemo);
+
+document.getElementById('seg').addEventListener('click', function(e){
+  var b = e.target.closest('button[data-v]');
+  if (!b) return;
+  state.variant = b.dataset.v;
+  Array.prototype.forEach.call(document.querySelectorAll('#seg button'), function(x){
+    x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+  });
+  paint();
+});
+
+paint();
+</script>
+</body>
+</html>
