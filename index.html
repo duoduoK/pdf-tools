@@ -18,7 +18,7 @@
        min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 14px;
        padding-top:max(24px,env(safe-area-inset-top));
        padding-bottom:max(24px,env(safe-area-inset-bottom))}
-  .wrap{width:100%;max-width:560px}
+  .wrap{width:100%;max-width:680px}
   .wrap-tabs{padding-bottom:0}
   .modetabs{display:flex;gap:4px;background:#e9e6dd;border-radius:12px;padding:4px}
   .modetabs button{flex:1;border:0;background:transparent;color:#5f5d55;font:inherit;font-size:14px;
@@ -51,9 +51,8 @@
   .mode-group.g-green  .mode.on{border-color:#16a34a;background:#e6f4db;box-shadow:0 0 0 3px rgba(22,163,74,.13)}
   .mode-group.g-amber  .mode.on{border-color:#c08a2e;background:#f9f0dc;box-shadow:0 0 0 3px rgba(192,138,46,.15)}
   /* 统一一行 4 个：所有分组都用 4 列网格对齐 */
-  .mode-grid{display:grid;grid-template-columns:repeat(4,74px);gap:10px;justify-content:start}
-  .mode-grid.single{display:grid;grid-template-columns:repeat(4,74px);gap:10px;justify-content:start}
-  .mode-grid.grid3{grid-template-columns:repeat(3,74px)}
+  /* 工具卡改成紧凑胶囊：无图标、按内容宽度、自动换行 —— 一行能放 5~6 个 */
+  .mode-grid,.mode-grid.single,.mode-grid.grid3{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start}
   .work-layout{display:flex;gap:20px;align-items:stretch}
   .work-main{flex:1;min-width:0}
   .stepper{position:relative;flex:0 0 76px;margin:0;padding:8px 4px;background:#f7faff;border:1px solid var(--line);border-radius:14px}
@@ -76,31 +75,30 @@
     .step .dot{width:22px;height:22px;font-size:11px}
     .step .st{display:none}
     .step{gap:0}
-    /* 手机：一行 4 个（卡片本身的尺寸覆盖放在基础 .mode 规则之后，见下方第二个媒体块） */
-    .mode-grid,.mode-grid.single{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-    .mode-grid.grid3{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    /* 手机：胶囊自动换行，一行 4~5 个 */
+    .mode-grid,.mode-grid.single,.mode-grid.grid3{gap:5px}
     .mode-group{padding:8px}
   }
-  .mode{position:relative;width:74px;aspect-ratio:1/1;border:1.5px solid var(--line);border-radius:14px;
-        display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:6px;
-        cursor:pointer;background:#fbfcfe;transition:.15s;user-select:none;text-align:center}
+  .mode{position:relative;width:auto;height:auto;aspect-ratio:auto;border:1.5px solid var(--line);border-radius:999px;
+        display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:2px;padding:7px 9px;
+        cursor:pointer;background:#fbfcfe;transition:.15s;user-select:none;text-align:center;min-width:0}
   .mode:hover{border-color:#c3d2f5}
   .mode.on{border-color:var(--pri);background:var(--accent);box-shadow:0 0 0 3px rgba(59,108,255,.12)}
-  .mode .ic{font-size:26px;line-height:1}
-  .mode .t{font-weight:700;font-size:12px;margin:0;line-height:1.2}
+  /* 图标已移除（2026-12-14：为了一行放下更多工具） */
+  .mode .t{font-weight:600;font-size:12.5px;margin:0;line-height:1.15;white-space:nowrap}
   .mode .d{display:none}
   .mode-intro{margin-top:11px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.82);
               font-size:12.5px;color:var(--sub);line-height:1.7;white-space:pre-line}
   .mode-intro[hidden]{display:none}
-  .mode .tick{position:absolute;top:7px;right:7px;font-size:11px;color:var(--pri);
-              opacity:0;transition:.15s}
+  /* ✓ 改成行内、固定 12px 占位：选中时不会因为多出一个字符而让整行重排 */
+  .mode .tick{position:static;display:inline-block;width:10px;font-size:9.5px;line-height:1;color:var(--pri);
+              opacity:0;transition:opacity .15s;flex:0 0 10px}
   .mode.on .tick{opacity:1}
   /* 手机卡片紧凑化 —— 必须放在上面基础 .mode 规则之后，否则同权重被后者覆盖（媒体查询不额外加权） */
   @media(max-width:560px){
-    .mode{width:auto;height:auto;min-height:58px;aspect-ratio:auto;padding:5px 3px;gap:4px;border-radius:11px;min-width:0}
-    .mode .ic{font-size:19px}
-    .mode .t{font-size:10px;line-height:1.15;padding:0;overflow-wrap:anywhere}
-    .mode .tick{top:4px;right:4px;font-size:10px}
+    .mode{width:auto;height:auto;min-height:34px;aspect-ratio:auto;padding:6px 10px;gap:1px;border-radius:999px;min-width:0}
+    .mode .t{font-size:11.5px;line-height:1.15;padding:0;white-space:nowrap}
+    .mode .tick{width:11px;font-size:9px;flex:0 0 11px}
   }
   .drop{border:2px dashed #c8d3e8;border-radius:14px;padding:24px 16px;text-align:center;
         background:#fafcff;transition:.15s;cursor:pointer;position:relative}
@@ -127,7 +125,7 @@
   .banner{display:none;margin-bottom:14px;background:#fff7e6;border:1px solid #ffd591;
           color:#8a5a00;border-radius:12px;padding:11px 13px;font-size:12.5px;line-height:1.6}
   .banner.show{display:block}
-  @media(max-width:430px){.mode .t{font-size:9.5px}.mode{min-height:54px}.mode .ic{font-size:18px}}
+  @media(max-width:430px){.mode .t{font-size:11px}.mode{min-height:32px;padding:5px 9px}}
   .row{display:flex;gap:12px;margin-bottom:6px}
   .row>*{flex:1}
   .sel{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fbfcfe;
@@ -182,31 +180,26 @@
         <div class="mode-grid grid3">
           <div class="mode on" data-mode="fold">
             <span class="tick">✓</span>
-            <div class="ic">📄</div>
             <div class="t">一张一折</div>
             <div class="d">每 4 页一个独立小节，各自对折。</div>
           </div>
           <div class="mode" data-mode="fold4">
             <span class="tick">✓</span>
-            <div class="ic">📑</div>
             <div class="t">四张一折</div>
             <div class="d">4 张纸一起对折成 16 页大节。</div>
           </div>
           <div class="mode" data-mode="fold6">
             <span class="tick">✓</span>
-            <div class="ic">📒</div>
             <div class="t">六张一折</div>
             <div class="d">6 张纸一起对折成 24 页大节。</div>
           </div>
           <div class="mode" data-mode="booklet">
             <span class="tick">✓</span>
-            <div class="ic">📚</div>
             <div class="t">整体对折</div>
             <div class="d">所有纸张嵌套，沿中缝订成整本。</div>
           </div>
           <div class="mode" data-mode="unfold">
             <span class="tick">✓</span>
-            <div class="ic">↩️</div>
             <div class="t">折页复原</div>
             <div class="d">把折好的拼版 PDF 还原成正常单页顺序。</div>
           </div>
@@ -218,7 +211,6 @@
         <div class="mode-grid single">
           <div class="mode" data-mode="cover">
             <span class="tick">✓</span>
-            <div class="ic">📔</div>
             <div class="t">书皮</div>
             <div class="d">上传封面/封底，自动出 PDF（含书脊）。</div>
           </div>
@@ -230,37 +222,31 @@
         <div class="mode-grid">
           <div class="mode" data-mode="extract">
             <span class="tick">✓</span>
-            <div class="ic">✂️</div>
             <div class="t">提取</div>
             <div class="d">按页码取单页，或导出首尾两页。</div>
           </div>
           <div class="mode" data-mode="a4tob5">
             <span class="tick">✓</span>
-            <div class="ic">🗐</div>
             <div class="t">A4 切小</div>
             <div class="d">把内容按内页尺寸放进 A4 打印。</div>
           </div>
           <div class="mode" data-mode="edgeplace">
             <span class="tick">✓</span>
-            <div class="ic">📐</div>
             <div class="t">靠边放放</div>
             <div class="d">非标准比例内页，最大化靠边放进 A4 / 大B5。</div>
           </div>
           <div class="mode" data-mode="editpdf">
             <span class="tick">✓</span>
-            <div class="ic">🧩</div>
             <div class="t">增删PDF</div>
             <div class="d">批量增、删、替换页面。</div>
           </div>
           <div class="mode" data-mode="pagenum">
             <span class="tick">✓</span>
-            <div class="ic">🔢</div>
             <div class="t">标记页码</div>
             <div class="d">给指定页码范围加页码（底部居中 / 页角）。</div>
           </div>
           <div class="mode" data-mode="justify">
             <span class="tick">✓</span>
-            <div class="ic">📏</div>
             <div class="t">文字左对齐</div>
             <div class="d">两端对齐改左对齐，词距统一，保留首行缩进。</div>
           </div>
@@ -272,7 +258,6 @@
         <div class="mode-grid single">
           <div class="mode" data-mode="eyecare">
             <span class="tick">✓</span>
-            <div class="ic">🌿</div>
             <div class="t">假装护眼</div>
             <div class="d">把页面白底换成柔和的护眼纸色，久看不刺眼。</div>
           </div>
