@@ -57,7 +57,7 @@
 
   var state = {
     sel: { 1: [], 2: [], 3: [], 4: [] },
-    ops: ['del'],                 // 增删的执行顺序（按点击先后）
+    ops: [],                      // 增删的执行顺序：完全按点击先后，默认都不选
     activeStep: 1,
     vals: {
       foldType: 'fold', tight: '12',
@@ -139,7 +139,8 @@
       var addN = 0;
       if (state.ops.indexOf('add') >= 0) {
         addN = state.vals.addSrc === 'blank' ? (parseInt(state.vals.addCount, 10) || 0) : 0;
-        if (state.vals.addSrc === 'pdf') warn.push('「自定义 PDF」要在第 2 步上传第二份文件。');
+        if (state.vals.addSrc === 'pdf' && !state.vals.addFile && state.ops.indexOf('add') >= 0)
+          warn.push('「自定义 PDF」还没选要插入的那份文件，点「点击选择要插入的 PDF」补上。');
       }
       pages = Math.max(1, pages - delN + addN);
     }
@@ -156,6 +157,12 @@
       sheet = 'A4';
     }
     if (foldId && pages && pages % 4) warn.push('页数不是 4 的倍数，拼版会补 ' + (total4 - pages) + ' 页空白（' + total4 + ' 个面）。');
+    // 复原会把「折页」展开成原始页，页数会变（161 页样本实测 → 322 页）：
+    // 这时再报「输出页数 / 张纸」就是错的，改成不确定 + 说明。
+    if (on(1, 'unfold')) {
+      warn.push('第 1 步「折页复原」会把折页展开成单页，页数会变（不到 2 倍，取决于原折法）；上面的页数 / 张数只是按当前源页估的，实际以生成结果为准。');
+      outPages = null; sheets = null;
+    }
     if ((on(3, 'a4tob5') || on(3, 'edgeplace')) && foldId)
       warn.push('拼版输出是 A3；用 A4 纸打时整体缩到 70.7%，装订留白同比缩（想终稿留 20mm，靠边阶段留 28mm）。');
     return { pages: pages, outPages: outPages, sheets: sheets, sheet: sheet, warn: warn };
@@ -227,7 +234,7 @@
       var ob = el('div', 'cp-opbox');
       ob.appendChild(el('div', 'cp-ophd', '第 ' + (i + 1) + ' 个执行：' + (op === 'del' ? '删减' : '增加')));
       if (op === 'del') {
-        ob.appendChild(paramRow({ k: 'del', label: '删减页码', type: 'text', ph: '如 3,7,9-12', hint: '按执行到这一步时的页码，中英文逗号都行' }));
+        ob.appendChild(paramRow({ k: 'del', label: '删减页码', type: 'text', ph: '如 3,7,9', hint: '逐个列，逗号分隔（不支持 9-12 这种区间）；页码按执行到这一步时算' }));
       } else {
         ob.appendChild(paramRow({ k: 'addAt', label: '插入位置', type: 'text', ph: '0 = 最前，填 N = 第 N 页之后' }));
         var row2 = el('div', 'cp-row');
@@ -419,6 +426,16 @@
     return plan;
   }
 
+  // 步与步之间必须「落定」一次。
+  // 原因（12-14 实测）：pdf-lib 的 embedPage 会把源页的 Resources 原样挂进新的 Form XObject，
+  // 连续两遍不落定，第二遍的页面内容就全部丢失 —— 页数对、体积从 32 MB 掉到 99 KB、页面全空，
+  // 而且不抛任何错（最坏的一种失败）。落定 = 序列化后再读回，等价于「存一份中间文件再上传」，
+  // 但字节用完立刻丢弃，不留产物。代价：每步多一次编码 + 解析（16 MB 样本约 1 秒）。
+  async function settle(doc) {
+    var bytes = await doc.save({ objectsPerTick: 500 });
+    return await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+  }
+
   async function run() {
     var srcFile = window.ToolsBridge ? window.ToolsBridge.getFile() : null;
     if (!srcFile) { toast('请先选一个 PDF 文件'); return; }
@@ -427,7 +444,7 @@
     var btn = document.getElementById('chainGo');
     if (btn) btn.disabled = true;
     msg('');
-    var cur = null, trace = [];
+    var cur = null, trace = [], curStep = null;
     try {
       cur = await loadPdf(srcFile);
       var t0 = performance.now();
@@ -436,11 +453,25 @@
         msg('第 ' + (i + 1) + '/' + plan.length + ' 步：' + step.name + ' 处理中…');
         // 让浏览器有机会刷新提示
         await new Promise(function (r) { setTimeout(r, 16); });
+        curStep = step;
         var res = await step.run(cur);
-        if (!res || !res.doc) throw new Error('没有拿到输出文档');
+        if (!res || !res.doc) {
+          // 工具内部的校验失败是「写提示条 + return」，不会抛错；这里把真实原因捞出来，
+          // 否则用户只会看到「没有拿到输出文档」，而原因写在单工具那个看不见的 #msg 里。
+          var why = '';
+          var m = document.getElementById('msg');
+          if (m && m.textContent) why = m.textContent.replace(/^\s*⚠️?\s*/, '').split('\n')[0].trim();
+          throw new Error(why || '没有拿到输出文档');
+        }
         cur = res.doc;
         trace.push({ name: step.name, ms: Math.round(performance.now() - t0) });
         res = null;
+        // 还有下一步时先落定，避免「两遍压页」把内容丢掉
+        if (i < plan.length - 1) {
+          msg('第 ' + (i + 1) + '/' + plan.length + ' 步：' + step.name + ' 完成，整理中…');
+          await new Promise(function (r) { setTimeout(r, 16); });
+          cur = await settle(cur);
+        }
       }
       msg('打包中…');
       var name = ((srcFile && srcFile.name) || 'chain.pdf').replace(/\.pdf$/i, '') + '_加工链.pdf';
@@ -449,11 +480,14 @@
       var secs = ((performance.now() - t0) / 1000).toFixed(1);
       msg('✅ 完成 ' + plan.length + ' 步，' + (cur.getPageCount() + ' 页') + '，用时 ' + secs + ' 秒，开始下载。');
     } catch (e) {
-      // 整条作废：不留半成品，明确说是哪一步
-      var idx = trace.length + 1;
-      var nm = plan[Math.min(idx - 1, plan.length - 1)];
-      msg('✗ 第 ' + idx + ' 步（' + (nm ? nm.name : '') + '）失败：' + (e && e.message ? e.message : e) +
-        '\n整条流程已作废，没有生成任何文件。');
+      // 整条作废：不留半成品，明确说是哪一步、什么原因
+      var reason = (e && e.message ? e.message : String(e));
+      if (!curStep) {
+        msg('✗ 读取 PDF 失败：' + reason + '\n整条流程已作废，没有生成任何文件。');
+      } else {
+        msg('✗ 第 ' + curStep.step + ' 步（' + curStep.name + '）失败：' + reason +
+          '\n整条流程已作废，没有生成任何文件。');
+      }
     } finally {
       cur = null;
       if (window.dropSrcCache) dropSrcCache();

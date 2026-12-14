@@ -1289,6 +1289,9 @@ async function editpdfGenerate(opts){
       const raw = _delRaw.trim();
       if (!raw){ msgEl.textContent = '⚠️ 已选「删减」，请填写要删减的页码（多个用逗号分隔（英文逗号或中文逗号「，」均可））。'; btnEl.disabled=false; return; }
       for (const tok of raw.split(/[,，]/)){
+        // FIX(2026-12-14): 「9-12」这种区间以前被 parseInt 静默读成 9，只删 1 页却没有任何提示。
+        // 宁可直接拦下，也不要悄悄少删。
+        if (/[-~—]/.test(tok)){ msgEl.textContent = '⚠️ 不支持区间写法「' + tok.trim() + '」，请逐个列：例如 9,10,11,12。'; btnEl.disabled=false; return; }
         const p = parseInt(tok.trim(), 10);
         if (!Number.isInteger(p) || p < 1 || p > N){ msgEl.textContent = '⚠️ 删减页码无效：「' + tok + '」应为 1 ~ ' + N + ' 的正整数。'; btnEl.disabled=false; return; }
         delSet.add(p);
