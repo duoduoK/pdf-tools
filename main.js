@@ -227,7 +227,7 @@ let pnPos = 'center';
 let justifyPct = 12;
 let a4tob5Size = 'small';
 let edgeplaceSize = 'a4';
-let edgeplaceGutterMm = 10;          // 装订边留白（mm）：0 = 铺满底页（旧行为）
+let edgeplaceGutterMm = 0;           // 装订边留白（mm）：默认 0 = 铺满底页（内容最大）
 let a4tob5PlaceMode = 'edge';
 let a4tob5ScaleK66 = false;
 let filePages = 0;

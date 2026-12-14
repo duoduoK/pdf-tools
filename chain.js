@@ -45,8 +45,8 @@
       ]},
       { id: 'edgeplace', name: '靠边放放', params: [
         { k: 'base', label: '底页尺寸', type: 'seg', options: [['a4', 'A4'], ['b5', '大B5']] },
-        { k: 'gutter', label: '装订边', type: 'text', ph: '10', width: 70,
-          hint: 'mm，留白落在中缝侧；0 = 铺满（旧行为）。骑马钉 3~5，胶订 10~15' }
+        { k: 'gutter', label: '装订边', type: 'text', ph: '0', width: 70,
+          hint: 'mm，默认 0 = 铺满（内容最大）。填了会缩小内容：留白落在中缝侧，A4 内容留 10mm 即缩到 95.2%' }
       ]}
     ]},
     { id: 4, hint: '页序会被打乱拼到 A4', tools: [
@@ -66,7 +66,7 @@
       del: '', addAt: '0', addSrc: 'blank', addCount: '1', addFile: null,
       from: '1', to: '', pos: 'center',
       inner: 'large', place: 'center', k66: false,
-      base: 'a4', gutter: '10',
+      base: 'a4', gutter: '0',
       split: true
     }
   };
