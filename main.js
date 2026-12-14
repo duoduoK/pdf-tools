@@ -1847,3 +1847,40 @@ btnEl.onclick = async () => {
     btnEl.disabled = false;
   }
 };
+
+// ===== 顶部模式切换：单工具（现状）/ 组合工具（链条）=====
+// 设计原则：这一层只负责「显隐 + 记住模式」，不碰任何工具逻辑。
+// 单工具那套 DOM 原样保留在 #viewSingle 里，包一层不影响任何定位计算。
+var appMode = 'single';
+function setMode(m){
+  appMode = (m === 'chain') ? 'chain' : 'single';
+  const single = document.getElementById('viewSingle');
+  const chain  = document.getElementById('viewChain');
+  if (single) single.hidden = (appMode !== 'single');
+  if (chain)  chain.hidden  = (appMode !== 'chain');
+  Array.prototype.forEach.call(document.querySelectorAll('#modeTabs button'), b => {
+    b.setAttribute('aria-pressed', b.dataset.mode === appMode ? 'true' : 'false');
+  });
+  // 切到组合工具时按需初始化（chain.js 提供了才调用，避免文件缺失时白屏）
+  if (appMode === 'chain' && typeof window.chainEnter === 'function') window.chainEnter();
+  if (typeof alignSteps === 'function') setTimeout(alignSteps, 30);
+  try { localStorage.setItem('pdf-tools-mode', appMode); } catch (e) {}
+}
+(function initMode(){
+  const tabs = document.getElementById('modeTabs');
+  if (tabs) tabs.addEventListener('click', e => {
+    const b = e.target.closest('button[data-mode]');
+    if (b) setMode(b.dataset.mode);
+  });
+  let saved = 'single';
+  try { saved = localStorage.getItem('pdf-tools-mode') || 'single'; } catch (e) {}
+  setMode(saved);
+})();
+
+// chain.js 桥：fileObj / filePages 是 let 声明，不会挂到 window 上（function 声明才会）。
+// 只给只读访问，避免链条那边另存一份，导致两边看到不同的文件。
+window.ToolsBridge = {
+  getFile: function(){ return fileObj; },
+  getPages: function(){ return filePages; },
+  load: function(f){ return loadPdf(f); }
+};
