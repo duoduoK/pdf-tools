@@ -67,9 +67,12 @@
 
 ## 当前未完成
 
-- **本地与远端历史分叉**：远端 `main` = `8b08806`（已含 12-05 倒置框修复，线上生效）；
-  本地另有 `5123b0c` / `94d7f7c` / `c2f7c91` 三个提交（文档、脚本、注释），源码内容与远端一致。
-  要把本地成果合回去必须 `git merge origin/main`，不能直接 push（会被拒）。
+- **合并已完成，推送被权限挡住**（2026-12-14）：本地已 `merge origin/main`（远端 `8b08806`），
+  冲突只有 `main.js`，取本地版本（远端那 42 行倒置框修复本地早已存在：`normalizedVisibleBox` / `placeCopiedPage` 各 3 处）。
+  合并后 a4tob5 / edgeplace / unfold / fold 四项回归与基线一致。
+  **push 被 403**：`Permission to duoduoK/pdf-tools.git denied to huiping-chen_tongdun`。
+  本机 keychain 只有这一个 GitHub 凭据；SSH 22 与 443 端口都被网络拦截，只能走 HTTPS。
+  → 需要 duoduoK 账号的 PAT，或把当前账号加为该仓库 collaborator。
 - **离线单文件版不更新**（2026-12-13 定）。不用跑 `tools/build_single.py`，也不用 `--check` ——
   那个文件已冻结，`--check` 只会一直报「不同步」，属预期。发布只发拆分版。
 - 判断「线上到底有没有」时，**先 `git fetch` 再看 `origin/main`**；只读本地引用会拿到过期快照（这个坑踩过）。
