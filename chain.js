@@ -44,7 +44,9 @@
         { k: 'k66', label: '', type: 'check', text: '66党放大（内页框预放大 1/0.9705）' }
       ]},
       { id: 'edgeplace', name: '靠边放放', params: [
-        { k: 'base', label: '底页尺寸', type: 'seg', options: [['a4', 'A4'], ['b5', '大B5']] }
+        { k: 'base', label: '底页尺寸', type: 'seg', options: [['a4', 'A4'], ['b5', '大B5']] },
+        { k: 'gutter', label: '装订边', type: 'text', ph: '10', width: 70,
+          hint: 'mm，留白落在中缝侧；0 = 铺满（旧行为）。骑马钉 3~5，胶订 10~15' }
       ]}
     ]},
     { id: 4, hint: '页序会被打乱拼到 A4', tools: [
@@ -64,7 +66,7 @@
       del: '', addAt: '0', addSrc: 'blank', addCount: '1', addFile: null,
       from: '1', to: '', pos: 'center',
       inner: 'large', place: 'center', k66: false,
-      base: 'a4',
+      base: 'a4', gutter: '10',
       split: true
     }
   };
@@ -163,8 +165,17 @@
       warn.push('第 1 步「折页复原」会把折页展开成单页，页数会变（不到 2 倍，取决于原折法）；上面的页数 / 张数只是按当前源页估的，实际以生成结果为准。');
       outPages = null; sheets = null;
     }
-    if ((on(3, 'a4tob5') || on(3, 'edgeplace')) && foldId)
-      warn.push('拼版输出是 A3；用 A4 纸打时整体缩到 70.7%，装订留白同比缩（想终稿留 20mm，靠边阶段留 28mm）。');
+    if ((on(3, 'a4tob5') || on(3, 'edgeplace')) && foldId){
+      var tip = '拼版输出是 A3；用 A4 纸打时整体缩到 70.7%。';
+      var gm = on(3, 'edgeplace') ? parseFloat(state.vals.gutter) : NaN;
+      if (Number.isFinite(gm) && gm > 0){
+        tip += '装订边 ' + gm + 'mm 在拼版后变成中缝两侧各一份 → 中缝共约 ' +
+          (gm * 2).toFixed(0) + 'mm（A4 打 A3 缩后约 ' + (gm * 2 * 0.707).toFixed(1) + 'mm）。';
+      } else if (on(3, 'edgeplace')) {
+        tip += '装订边填的是 0，中缝不会有额外留白 —— 想留装订空间就填 5~15mm。';
+      }
+      warn.push(tip);
+    }
     return { pages: pages, outPages: outPages, sheets: sheets, sheet: sheet, warn: warn };
   }
 
@@ -415,7 +426,7 @@
         k66: !!state.vals.k66, chain: true });
     }});
     if (on(3, 'edgeplace')) plan.push({ step: 3, name: '靠边放放', run: function (doc) {
-      return edgeplaceGenerate({ srcDoc: doc, base: state.vals.base, chain: true });
+      return edgeplaceGenerate({ srcDoc: doc, base: state.vals.base, gutter: state.vals.gutter, chain: true });
     }});
     // 第 4 步
     var foldId = null;

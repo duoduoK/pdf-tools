@@ -87,7 +87,10 @@ function setupInPage(tool, opts, docPages) {
     clickOpt('#a4tob5Place .opt', 'data-place', opts.place);
     setCheck('#a4tob5Scale', opts.k66 === '1');
   }
-  if (tool === 'edgeplace') clickOpt('#edgeplaceSeg .opt', 'data-size', opts.size);
+  if (tool === 'edgeplace') {
+    clickOpt('#edgeplaceSeg .opt', 'data-size', opts.size || 'a4');
+    if (opts.gutter !== undefined) setVal('#edgeplaceGutter', String(opts.gutter));
+  }
   if (tool === 'editpdf') {
     const ops = String(opts.ops).split(',');
     ops.forEach((op) => clickOpt('#editpdfSeg .opt', 'data-op', op));

@@ -161,6 +161,7 @@ const a4tob5How    = document.getElementById('a4tob5How');
 const a4tob5Seg    = document.getElementById('a4tob5Seg');
 const edgeplaceBlock = document.getElementById('edgeplaceBlock');
 const edgeplaceSeg   = document.getElementById('edgeplaceSeg');
+const edgeplaceGutterEl = document.getElementById('edgeplaceGutter');
 const a4tob5PlaceEl = document.getElementById('a4tob5Place');
 const a4tob5ScaleEl = document.getElementById('a4tob5Scale');
 // 增删 PDF
@@ -226,6 +227,7 @@ let pnPos = 'center';
 let justifyPct = 12;
 let a4tob5Size = 'small';
 let edgeplaceSize = 'a4';
+let edgeplaceGutterMm = 10;          // 装订边留白（mm）：0 = 铺满底页（旧行为）
 let a4tob5PlaceMode = 'edge';
 let a4tob5ScaleK66 = false;
 let filePages = 0;
@@ -557,6 +559,14 @@ edgeplaceSeg.querySelectorAll('.opt').forEach(o => {
     edgeplaceSize = o.dataset.size;
   };
 });
+if (edgeplaceGutterEl){
+  const syncGutter = () => {
+    const v = parseFloat(edgeplaceGutterEl.value);
+    edgeplaceGutterMm = Number.isFinite(v) && v >= 0 ? v : 0;
+  };
+  edgeplaceGutterEl.addEventListener('input', syncGutter);
+  edgeplaceGutterEl.addEventListener('change', syncGutter);
+}
 a4tob5PlaceEl.querySelectorAll('.opt').forEach(o => {
   o.onclick = () => {
     a4tob5PlaceEl.querySelectorAll('.opt').forEach(x => x.classList.remove('on'));
@@ -1248,6 +1258,12 @@ async function edgeplaceGenerate(opts){
     const PAPELABEL = { a4:'A4', b5:'大B5' };
     const key = opts.base || edgeplaceSize;
     const [pwMm, phMm] = PAPERS[key];
+    // 装订边（mm）：留白固定落在装订侧（奇数页左侧、偶数页右侧）
+    const rawGutter = (opts.gutter !== undefined && opts.gutter !== null) ? Number(opts.gutter) : edgeplaceGutterMm;
+    const gutterMm = Number.isFinite(rawGutter) ? Math.max(0, rawGutter) : 0;
+    if (gutterMm > pwMm * 0.4){
+      throw new Error('装订边 ' + gutterMm + ' mm 太大：底页只有 ' + pwMm + ' mm 宽，最多留 ' + (pwMm * 0.4).toFixed(0) + ' mm。');
+    }
     const pw = pwMm * MM, ph = phMm * MM;                 // 底页（pt）
     const src = opts.srcDoc || await loadPdf(fileObj);
     const N = src.getPageCount();
@@ -1262,24 +1278,34 @@ async function edgeplaceGenerate(opts){
 
     // ★ 用 copyPages 原样搬运整页：图片流不重新编码 → 体积≈源文件、清晰度零损失。
     //   不用 embedPage + drawPage（会重封装图片，PNG 位图型 PDF 会暴胀数倍甚至卡死）。
+    // FIX(2026-12-14): 原来 scale = min(pw/w, ph/h)（最大化铺满），A5→A4 这种同比例纸型
+    // 缩放后宽 209.3mm / 纸宽 210mm —— 只剩 0.69mm 可移动，肉眼等于"没靠边"、装订边等于 0。
+    // 改成按「底页宽 − 装订边」缩放，留白必然出现在装订侧，且奇偶页镜像对称。
+    const gutterPt = gutterMm * MM;
+    const availW = pw - gutterPt;
     const out = await PDFDocument.create();
     const pages = await out.copyPages(src, src.getPageIndices());
+    let realGutterMm = gutterMm;                            // 实际留白（高度是瓶颈时会更宽）
     pages.forEach((page, i) => {
       const vb = normalizedVisibleBox(page);
-      const scale = Math.min(pw / vb.w, ph / vb.h);        // contain 最大化（不变形）
+      const scale = Math.min(availW / vb.w, ph / vb.h);      // contain 进「可用宽 × 页高」（不变形）
       const dW = vb.w * scale, dH = vb.h * scale;
       const odd = (i % 2 === 0);                           // 第 1,3,5… 页为奇数页
       const dx = odd ? (pw - dW) : 0;                      // 奇数页靠右、偶数页靠左
       const dy = (ph - dH) / 2;                            // 垂直居中
+      if (i === 0) realGutterMm = (pw - dW) / MM;
       placeCopiedPage(page, out, vb, scale, dx, dy);       // 缩放 + 平移 + 按可见区裁剪
       page.setMediaBox(0, 0, pw, ph);                      // 显式归零：倒置 MediaBox 若沿用旧 y 原点会把内容推出页面
       // 旧裁剪框会盖掉放大后的内容，删掉让它回落到 MediaBox
       try { page.node.delete(PDFName.of('CropBox')); } catch (e) {}
       out.addPage(page);
     });
-    if (opts.chain) return { doc: out, meta: { pages: N, sheet: PAPELABEL[key], wMm: pwMm, hMm: phMm } };
+    if (opts.chain) return { doc: out, meta: { pages: N, sheet: PAPELABEL[key], wMm: pwMm, hMm: phMm, gutterMm: +realGutterMm.toFixed(1) } };
     await finalizeDoc(out, '靠边_' + fileObj.name);
-    msgEl.textContent = `✅ 已生成：${N} 页内容，每页按原比例最大化放入 ${PAPELABEL[key]}（${pwMm}×${phMm} mm），奇数页靠右、偶数页靠左（垂直居中）。\n用 ${PAPELABEL[key]} 纸打印后，沿内容外侧边裁切即可，左册装订不影响阅读。` + ecSuffix();
+    const gutterText = realGutterMm >= 0.5
+      ? `装订边 ${realGutterMm.toFixed(1)} mm（奇数页留左侧、偶数页留右侧）`
+      : '未留装订边（已铺满）';
+    msgEl.textContent = `✅ 已生成：${N} 页内容，放入 ${PAPELABEL[key]}（${pwMm}×${phMm} mm），${gutterText}，垂直居中。\n用 ${PAPELABEL[key]} 纸打印后，沿内容外侧边裁切即可，左册装订不影响阅读。` + ecSuffix();
   } catch (e) {
     msgEl.textContent = '出错了：' + e;
   } finally {

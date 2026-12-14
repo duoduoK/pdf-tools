@@ -334,13 +334,21 @@
 
     <!-- 靠边放放 -->
     <div id="edgeplaceBlock" hidden>
-      <p class="label">② 摆放底页尺寸（内容最大化放进去并靠边）</p>
+      <p class="label">② 摆放底页尺寸（内容按比例放进去并靠边）</p>
       <div class="seg" id="edgeplaceSeg">
         <div class="opt on" data-size="a4">A4（210 × 297 mm）</div>
         <div class="opt" data-size="b5">大 B5（182 × 257 mm）</div>
       </div>
+      <p class="label" style="margin-top:14px">③ 装订边留白</p>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <input type="number" id="edgeplaceGutter" class="num" value="10" min="0" max="60" step="1"
+               inputmode="decimal" style="width:110px">
+        <span style="font-size:12.5px;color:#9aa3b2">mm（填 0 = 铺满底页，不留装订边）</span>
+      </div>
       <div id="edgeplaceNote" style="margin-top:10px;font-size:12.5px;color:#9aa3b2">
-        将非标准比例 PDF（窄于 A5 等），按原比例最大化适配 A4/B5，<b>奇数页靠右、偶数页靠左</b>，适配左册装订。
+        内容按原比例缩放到「底页宽 − 装订边」，再<b>奇数页靠右、偶数页靠左</b>摆放，
+        留白全部落在装订那一侧（中缝侧）。<br>
+        骑马钉对折 3~5 mm 够用；锁线/胶订建议 10~15 mm。填 0 时退化为旧行为：最大化铺满、靠边量通常不足 1 mm。
       </div>
     </div>
 
