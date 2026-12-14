@@ -67,12 +67,13 @@
 
 ## 当前未完成
 
-- **合并已完成，推送被权限挡住**（2026-12-14）：本地已 `merge origin/main`（远端 `8b08806`），
-  冲突只有 `main.js`，取本地版本（远端那 42 行倒置框修复本地早已存在：`normalizedVisibleBox` / `placeCopiedPage` 各 3 处）。
-  合并后 a4tob5 / edgeplace / unfold / fold 四项回归与基线一致。
-  **push 被 403**：`Permission to duoduoK/pdf-tools.git denied to huiping-chen_tongdun`。
-  本机 keychain 只有这一个 GitHub 凭据；SSH 22 与 443 端口都被网络拦截，只能走 HTTPS。
-  → 需要 duoduoK 账号的 PAT，或把当前账号加为该仓库 collaborator。
+- **已推送，分叉历史收敛**（2026-12-14）：`merge origin/main` 后 push 成功，远端 `main` 与本地一致。
+  以后直接 `git push` 即可，不需要再 merge。
+- **推送需要一个有写权限的账号**：本机 keychain 里存的是 `huiping-chen_tongdun`，
+  对 `duoduoK/pdf-tools` 无写权限，直接 `git push` 会 403。
+  临时办法：`git push "https://x-access-token:<duoduoK 的 PAT>@github.com/duoduoK/pdf-tools.git" main`
+  —— 只放在命令行里，**不要写进 `git remote set-url`**，用完就该吊销那个 token。
+  另：SSH 22 与 443 在这台机器上都被网络拦（连接被 reset），别浪费时间试 SSH。
 - **离线单文件版不更新**（2026-12-13 定）。不用跑 `tools/build_single.py`，也不用 `--check` ——
   那个文件已冻结，`--check` 只会一直报「不同步」，属预期。发布只发拆分版。
 - 判断「线上到底有没有」时，**先 `git fetch` 再看 `origin/main`**；只读本地引用会拿到过期快照（这个坑踩过）。
