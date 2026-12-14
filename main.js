@@ -696,6 +696,26 @@ function visibleBoxOf(pg){
 // 兼容 pdf-lib：某些 PDF（扫描件/特殊生成器）的页面缺少 /Contents，
 // embedPage 会直接抛 "Can't embed page with missing Contents"。
 // 嵌入前若发现缺失，补一个空 Contents 流即可。
+// 2D 仿射矩阵乘法（safeEmbedPage 与批量嵌入共用）
+function matMul(A, B){
+  return [
+    A[0]*B[0] + A[1]*B[2],
+    A[0]*B[1] + A[1]*B[3],
+    A[2]*B[0] + A[3]*B[2],
+    A[2]*B[1] + A[3]*B[3],
+    A[4]*B[0] + A[5]*B[2] + B[4],
+    A[4]*B[1] + A[5]*B[3] + B[5]
+  ];
+}
+
+// 批量嵌入用：把「可见区 bbox」+「旋转矩阵」组合成 pdf-lib 需要的 matrix。
+// ⚠ pdf-lib 只在 matrix 为空时才自动做 -bbox 平移；传了矩阵就必须自己把平移乘进去，
+// 否则内容会整体偏移（12-14 批量改造时踩过：拼版产物边缘被裁掉一圈）。
+function embedMatrixFor(bbox, rotationMatrix){
+  const T = [1, 0, 0, 1, -bbox.left, -bbox.bottom];
+  return matMul(T, rotationMatrix || [1, 0, 0, 1, 0, 0]);
+}
+
 async function safeEmbedPage(out, srcDoc, srcPage, transformationMatrix, bboxOverride){
   if (!srcPage.node.Contents()){
     srcPage.node.set(PDFName.of('Contents'), srcDoc.context.stream(''));
@@ -721,6 +741,16 @@ async function safeEmbedPage(out, srcDoc, srcPage, transformationMatrix, bboxOve
     A[4] * B[1] + A[5] * B[3] + B[5]
   ];
   return await out.embedPage(srcPage, bbox, mul(T, R));
+}
+
+// 给页面内容加一个「本页矩形」裁剪：之后绘制的东西不会溢出到页面外。
+// —— 折页复原现在用「整页嵌一次、左右两页共用」，必须靠它把溢出的一半裁掉。
+function clipPageRect(page, w, h){
+  page.pushOperators(
+    PDFLib.pushGraphicsState(),
+    PDFLib.moveTo(0, 0), PDFLib.lineTo(w, 0), PDFLib.lineTo(w, h), PDFLib.lineTo(0, h),
+    PDFLib.closePath(), PDFLib.clip(), PDFLib.endPath()
+  );
 }
 
 // 把源页 /Rotate 烘焙进 Form XObject 的 Matrix 里。
@@ -1354,6 +1384,30 @@ async function editpdfGenerate(opts){
       addPages = { pos, pages };
     }
 
+    // FIX(2026-12-14): 逐页 embedPage 每次都新建一个资源拷贝器，同一张图片会被按页重复复制。
+    // 实测：124 页共享 62 张图的文档，逐页嵌入后 164.7 MB → 327.8 MB（正好 2 倍）；
+    // 改成一次性 embedPages()（pdf-lib 内部共用同一个 copier），同一张图只复制一次 → 1x。
+    const keepIdx = [];
+    for (let i = 1; i <= N; i++){
+      if (delSet.has(i) || repSet.has(i)) continue;      // 删掉/替换的页不用嵌入
+      keepIdx.push(i - 1);
+    }
+    // 批量嵌入前给缺 /Contents 的页补空流（safeEmbedPage 里原本有这道保护，批量路径要自己补），
+    // 否则 pdf-lib 会抛 "Can't embed page with missing Contents"。
+    keepIdx.forEach(k => {
+      const pg = src.getPage(k);
+      if (!pg.node.Contents()) pg.node.set(PDFName.of('Contents'), src.context.stream(''));
+    });
+    const keepBoxes = keepIdx.map(k => {
+      const cb = visibleBoxOf(src.getPage(k));
+      return { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height };
+    });
+    const keepEmbs = keepIdx.length
+      ? await out.embedPages(keepIdx.map(k => src.getPage(k)), keepBoxes, keepBoxes.map(b => embedMatrixFor(b)))
+      : [];
+    const embOf = new Map();
+    keepIdx.forEach((k, j) => embOf.set(k, keepEmbs[j]));
+
     // ---- 按原始页码顺序组装最终页序列 ----
     const outItems = [];
     const adds = addPages ? [addPages] : [];
@@ -1367,7 +1421,7 @@ async function editpdfGenerate(opts){
       if (repSet.has(i)){ outItems.push(repItem); continue; } // 替换（已统一为原文件尺寸）
       const pg = src.getPage(i - 1);                    // 原页（保持自身尺寸）
       const cb = visibleBoxOf(pg);
-      outItems.push(makeItem(await safeEmbedPage(out, src, pg), cb.width, cb.height, cb.width, cb.height));
+      outItems.push(makeItem(embOf.get(i - 1), cb.width, cb.height, cb.width, cb.height));
     }
     while (ap < adds.length){ flush(adds[ap].pages); ap++; }   // 插到最后（pos >= N）
 
@@ -1441,32 +1495,33 @@ async function unfoldGenerate(opts){
   const H = viewH;       // 原始单页高
 
   const out = await PDFDocument.create();
-  const slots = new Array(total + 1).fill(null);   // 1-based；缺位留空
+  const slots = new Array(total + 1).fill(null);   // 1-based；{ emb, half }，缺位留空
   for (let j = 1; j <= S; j++){
     const pg = src.getPage(j - 1);
     const cb = visibleBoxOf(pg);
     const rot = pg.getRotation().angle;
-    const w = cb.width, h = cb.height;
     const bm = bakeMatrix(rot, cb.width, cb.height);
-    // 视图左/右半 → 未旋转 CropBox 局部坐标区间（与折页/跨页拆分同一套映射）
-    let Lr, Rr;
-    if (rot === 90){       Lr = { x0:0, y0:h/2, x1:w, y1:h }; Rr = { x0:0, y0:0, x1:w, y1:h/2 }; }
-    else if (rot === 180){ Lr = { x0:w/2, y0:0, x1:w, y1:h }; Rr = { x0:0, y0:0, x1:w/2, y1:h }; }
-    else if (rot === 270){ Lr = { x0:0, y0:0, x1:w, y1:h/2 }; Rr = { x0:0, y0:h/2, x1:w, y1:h }; }
-    else {                 Lr = { x0:0, y0:0, x1:w/2, y1:h }; Rr = { x0:w/2, y0:0, x1:w, y1:h }; }
-    const bb = r => ({ left: cb.x + r.x0, bottom: cb.y + r.y0, right: cb.x + r.x1, top: cb.y + r.y1 });
-    const embL = await safeEmbedPage(out, src, pg, bm, bb(Lr));
-    const embR = await safeEmbedPage(out, src, pg, bm, bb(Rr));
+    // FIX(2026-12-14): 以前是「左半嵌一次、右半再嵌一次」，pdf-lib 每次 embedPage 都会把
+    // Resources 里的图片流复制一份 —— 同一张图被复制两次，体积直接翻倍
+    // （实测 62 页 164.7 MB 的书复原后 325 MB；小样本 12.84 MB → 25.69 MB）。
+    // 现在整页只嵌一次，左右两页共用同一个 XObject：左半 x=0、右半 x=-W，
+    // 再用页面级 clip 把溢出的一半裁掉。视觉一致，体积不变（12.84 MB 仍是 12.84 MB）。
+    // 附带好处：emb 已经把 /Rotate 烘焙进矩阵，坐标系就是「视图坐标」，
+    // 不再需要按 90/180/270 分别算左半右半落在未旋转坐标的哪个区间。
+    const emb = await safeEmbedPage(out, src, pg, bm);
     const pr = pairs[j - 1];
     if (pr){
-      if (pr[0] >= 1 && pr[0] <= total) slots[pr[0]] = embL;
-      if (pr[1] >= 1 && pr[1] <= total) slots[pr[1]] = embR;
+      if (pr[0] >= 1 && pr[0] <= total) slots[pr[0]] = { emb: emb, half: 0 };
+      if (pr[1] >= 1 && pr[1] <= total) slots[pr[1]] = { emb: emb, half: 1 };
     }
   }
   for (let i = 1; i <= total; i++){
     const page = out.addPage([W, H]);
-    const emb = slots[i];
-    if (emb) page.drawPage(emb, { x: 0, y: 0, width: W, height: H });
+    const it = slots[i];
+    if (!it) continue;
+    clipPageRect(page, W, H);
+    page.drawPage(it.emb, { x: it.half ? -W : 0, y: 0, width: viewW, height: viewH });
+    page.pushOperators(PDFLib.popGraphicsState());
   }
 
   if (opts.chain){
@@ -1779,7 +1834,7 @@ async function foldGenerate(opts){
 
     // 逐页独立嵌入，并把源页 /Rotate 烘焙进 XObject Matrix，避免拼版后上下/左右颠倒。
     // 横版跨页页拆成左右两个嵌入，保持阅读顺序（左半先、右半后）。
-    const emb = [];
+    const plan = [];   // { pg, bbox, bm } —— 先收集，最后一次性批量嵌入
     let spreadCnt = 0, singleCnt = 0;
     for (let i = 0; i < N; i++) {
       const pg = src.getPage(i);
@@ -1803,14 +1858,26 @@ async function foldGenerate(opts){
           Lr = { x0: 0,   y0: 0,   x1: w/2,   y1: h   }; Rr = { x0: w/2, y0: 0, x1: w,     y1: h   };
         }
         const bb = r => ({ left: cb.x + r.x0, bottom: cb.y + r.y0, right: cb.x + r.x1, top: cb.y + r.y1 });
-        emb.push(await safeEmbedPage(out, src, pg, bm, bb(Lr)));
-        emb.push(await safeEmbedPage(out, src, pg, bm, bb(Rr)));
+        plan.push({ pg: pg, bbox: bb(Lr), bm: bm });
+        plan.push({ pg: pg, bbox: bb(Rr), bm: bm });
         spreadCnt++;
       } else {
-        emb.push(await safeEmbedPage(out, src, pg, bm));
+        plan.push({ pg: pg, bbox: undefined, bm: bm });
         singleCnt++;
       }
     }
+    // FIX(2026-12-14): 原来是逐页 embedPage —— 每调用一次都新建资源拷贝器，
+    // 同一张图会被按页重复复制（124 页共享 62 图 → 体积翻倍）。
+    // 改成一次性 embedPages()：pdf-lib 内部共用一个 copier，同一张图只复制一次。
+    for (const it of plan){
+      if (!it.pg.node.Contents()) it.pg.node.set(PDFName.of('Contents'), src.context.stream(''));
+      if (!it.bbox){                                   // 整页：bbox = 可见区
+        const cb = visibleBoxOf(it.pg);
+        it.bbox = { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height };
+      }
+    }
+    const emb = await out.embedPages(
+      plan.map(x => x.pg), plan.map(x => x.bbox), plan.map(x => embedMatrixFor(x.bbox, x.bm)));
     const U = emb.length;                          // “书页”总数（跨页已拆开）
     const total = Math.ceil(U / 4) * 4;            // 向上取到 4 的倍数（多出的位置留空）
 
@@ -1881,7 +1948,14 @@ function setMode(m){
     b.setAttribute('aria-pressed', b.dataset.mode === appMode ? 'true' : 'false');
   });
   // 切到组合工具时按需初始化（chain.js 提供了才调用，避免文件缺失时白屏）
-  if (appMode === 'chain' && typeof window.chainEnter === 'function') window.chainEnter();
+  // 注意：本文件在 chain.js 之前加载，恢复「组合工具」时 chainEnter 还不存在（12-14 手机空白事故）。
+  // 这里只在已定义时调；chain.js 自己会在加载完做一次自检，双保险。
+  if (appMode === 'chain') {
+    if (typeof window.chainEnter === 'function') window.chainEnter();
+    else window.addEventListener('load', function () {
+      if (window.chainEnter && document.getElementById('viewChain') && !document.getElementById('viewChain').hidden) window.chainEnter();
+    });
+  }
   if (typeof alignSteps === 'function') setTimeout(alignSteps, 30);
   try { localStorage.setItem('pdf-tools-mode', appMode); } catch (e) {}
 }

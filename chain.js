@@ -675,4 +675,12 @@
   };
   window.chainRun = run;
   window.chainState = state;
+
+  // FIX(2026-12-14): 页面按 localStorage 恢复「组合工具」时，main.js 的 setMode() 在
+  // chain.js 加载之前就执行了 —— 那时 window.chainEnter 还不存在，于是只把容器显示出来、
+  // 内容从没初始化，界面一片空白（手机上尤其容易撞上：关掉页面再打开就恢复成 chain）。
+  // 这里补一次自检：本文件已加载完，若当前模式就是 chain，立刻初始化。
+  if (window.appMode === 'chain') {
+    try { window.chainEnter(); } catch (e) { console.error('chain init failed', e); }
+  }
 })();
