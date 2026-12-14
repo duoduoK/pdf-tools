@@ -136,7 +136,14 @@
   .seg .opt.on{background:var(--accent);color:var(--pri);font-weight:700}
   /* 折页复原有三个折法选项，窄屏自动换行、字号略小，避免文字被裁 */
   #unfoldSeg{flex-wrap:wrap}
-  #unfoldSeg .opt{flex:1 1 30%;min-width:104px;font-size:12.5px;padding:11px 4px}
+  .seg-note{margin:8px 0 0;font-size:12px;color:var(--sub);line-height:1.6}
+  .seg-note b{color:var(--txt)}
+  #unfoldSeg .opt{flex:1 1 0;min-width:62px;font-size:12.5px;padding:11px 3px}
+  /* 极窄屏（≤360）容器只剩 ~210px，一行放不下 4 个 → 改 2×2，比 3+1 整齐 */
+  @media(max-width:360px){
+    #unfoldSeg{display:grid;grid-template-columns:1fr 1fr}
+    #unfoldSeg .opt{padding:10px 2px}
+  }
   .small-drop{padding:16px 12px}
   .small-drop .big{font-size:14px}
   .num,.txt{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fbfcfe;
@@ -425,14 +432,17 @@
 
     <!-- 折页复原 -->
     <div id="unfoldBlock" hidden>
-      <p class="label">② 这份折页版是哪种折法？</p>
+      <p class="label">③ 这份折页版是哪种折法？</p>
       <div class="seg" id="unfoldSeg">
-        <div class="opt on" data-un="fold">一张一折（每张纸 4 页）</div>
-        <div class="opt" data-un="fold4">四张一折（每 4 张纸 16 页）</div>
-        <div class="opt" data-un="whole">整体对折（整本一起折）</div>
+        <div class="opt on" data-un="fold">一张一折</div>
+        <div class="opt" data-un="fold4">四张一折</div>
+        <div class="opt" data-un="whole">整体对折</div>
+        <div class="opt" data-un="side">左右并排</div>
       </div>
+      <p class="seg-note">一张一折 = 每张纸 4 页 · 四张一折 = 每 4 张纸 16 页 · 整体对折 = 整本一起折 · <b>左右并排 = 每张纸左右各 1 页（对开扫描）</b></p>
       <div class="fname" style="margin-top:12px;color:var(--sub);font-size:12.5px;line-height:1.6">
-        上传的必须是<b>折页拼版后的 PDF</b>（每一页 = 一张纸的一个面，横向排 2 个原始页）。工具会按对应折法<b>反向拆开、还原成原始单页顺序</b>，导出普通的 1 页 1 张 PDF。
+        上传的必须是<b>折页拼版后的 PDF</b>（每一页 = 一张纸的一个面，横向排 2 个原始页）。工具会按对应折法<b>反向拆开、还原成原始单页顺序</b>，导出普通的 1 页 1 张 PDF。<br>
+        如果你的文件是<b>左右并排</b>的（第 1 张左半是第 1 页、右半是第 2 页，第 2 张左半是第 3 页、右半是第 4 页，常见于对开扫描件），选最后一项「左右并排」，按每页中线切开即可，页序保持原样。
       </div>
     </div>
 

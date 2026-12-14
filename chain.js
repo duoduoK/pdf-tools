@@ -20,7 +20,7 @@
     { id: 1, hint: '先还原页序、统一词距', tools: [
       { id: 'unfold', name: '折页复原', params: [
         { k: 'foldType', label: '原折页类型', type: 'seg',
-          options: [['fold', '一张一折'], ['fold4', '四张一折'], ['whole', '整体对折']],
+          options: [['fold', '一张一折'], ['fold4', '四张一折'], ['whole', '整体对折'], ['side', '左右并排']],
           hint: '必须和这份 PDF 当初的折法一致，选错会还原成乱序' }
       ]},
       { id: 'justify', name: '文字左对齐', params: [

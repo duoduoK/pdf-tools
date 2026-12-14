@@ -55,7 +55,7 @@ const TOOL_META = {
   editpdf: {ic:'🧩', name:'增删PDF', d:'批量增、删、替换页面。', intro:'增删 PDF：批量给 PDF 增加、删除或替换指定页面，整理成新文件。'},
   pagenum:  {ic:'🔢', name:'标记页码', d:'给指定页码范围加页码（底部居中 / 页角）。', intro:'标记页码：给 PDF 指定页码范围（如 3～109）的每一页底部加上页码，从开始页起以 1 自增（第 3 页显示 1）。底部居中：页码水平居中、距底边 1cm；页角：按原 PDF 页码奇偶，奇数页右下、偶数页左下，距底边 1cm、距外侧边 1cm。默认字体 Arial（以 Helvetica 替代，字形一致）、黑色，居中 8pt / 页角 9pt。'},
   eyecare: {ic:'🌿', name:'假装护眼', d:'把页面白底换成柔和的护眼纸色（米白道林/教材色/浅米道林/自选），久看不刺眼。', intro:'假装护眼：把每页底色叠成柔和纸色（米白道林 / 教材常用 / 浅米道林 / 自选），白底不再刺眼，文字图片不变。'},
-  unfold:  {ic:'↩️', name:'折页复原', d:'把折好的拼版 PDF 还原成正常单页顺序。', intro:'折页复原：把「一张一折」「四张一折」或「整体对折」拼版后的 PDF 反向拆开，还原成原始的单页阅读顺序，导出普通的 1 页 1 张 PDF。'},
+  unfold:  {ic:'↩️', name:'折页复原', d:'把折好的拼版 PDF 还原成单页顺序，或把左右并排的双页切成单页。', intro:'折页复原：把「一张一折」「四张一折」「整体对折」拼版后的 PDF 反向拆开，还原成原始单页顺序；若文件是「左右并排」（每页左半是前一页、右半是后一页，如对开扫描件），选这一项即可按中线切成单页。导出普通的 1 页 1 张 PDF。'},
   justify: {ic:'📏', name:'文字左对齐', d:'两端对齐改左对齐，词距统一，保留首行缩进。', intro:'文字左对齐：把每行被拉大的空格间距统一成一个值，行末自然不再齐平（左对齐）。段落首行缩进、章节首字下沉、原字体全部保留。适合 calibre 转出的可编辑文本版电子书；扫描图片版不支持。'}
 };
 function setActiveTool(mode){
@@ -331,7 +331,13 @@ function showMode(mode){
   updateEcColorVis();                                      // 色卡：护眼独立模式始终显示；其他工具勾选叠加后才显示
   pdfHow.hidden      = !(mode === 'fold' || mode === 'booklet' || mode === 'fold4' || mode === 'fold6');
   const splitWrapEl = document.getElementById('splitWrap');
-  if (splitWrapEl) splitWrapEl.hidden = pdfHow.hidden;
+  // FIX(2026-12-14): #splitWrap 上是内联 display:flex，hidden 属性（display:none）优先级更低，
+  // 所以以前只有 cover（整块 pdfBlock 被 hidden）时才看不见它 —— 其余非拼版模式下
+  // 「跨页版自动拆分」一直显示着，而那个勾选只对拼版生效，属于误导。
+  if (splitWrapEl){
+    splitWrapEl.hidden = pdfHow.hidden;
+    splitWrapEl.style.display = pdfHow.hidden ? 'none' : 'flex';
+  }
   coverHow.hidden    = !isCover;
   extractHow.hidden  = !isExtract;
   a4tob5How.hidden   = !isA4tob5;
@@ -1015,6 +1021,10 @@ function pairsFor(mode, total){
         res.push([base + (2 * s + 2),      base + (sp - 2 * s - 1)]); // 反面 (2s+2, N-2s-1)
       }
     }
+  } else if (mode === 'side'){
+    // 左右并排（对开双页 / 2-up 扫描）：第 j 张纸的左半 = 原第 2j-1 页，右半 = 原第 2j 页。
+    // 与其他折法不同，这里**不重排** —— 切开就是自然阅读顺序（1,2,3,4…）。
+    for (let j = 1; j <= total / 2; j++) res.push([2 * j - 1, 2 * j]);
   } else {
     const S = total / 4;
     for (let s = 0; s < S; s++){
@@ -1405,7 +1415,8 @@ async function unfoldGenerate(opts){
   if (!src){ msgEl.textContent = '请先选一个 PDF 文件'; return; }
   const S = src.getPageCount();
   if (!S){ msgEl.textContent = '这个 PDF 没有可处理的页面'; return; }
-  const mode = opts.foldType || ((unfoldMode === 'fold4' || unfoldMode === 'whole') ? unfoldMode : 'fold');
+  const mode = opts.foldType ||
+    (['fold4', 'whole', 'side'].indexOf(unfoldMode) >= 0 ? unfoldMode : 'fold');
   const total = S * 2;
   const pairs = pairsFor(mode, total);
 
@@ -1422,6 +1433,9 @@ async function unfoldGenerate(opts){
   }
   if (mode === 'whole' && total % 4 !== 0){
     warn += '\n⚠️ 还原后共 ' + total + ' 页，不是 4 的倍数（整体对折每张纸 4 页）；末页可能重复或错位，请核对输出。';
+  }
+  if (mode === 'side'){
+    warn += '\n提示：按每页正中竖线切开，左右页之间的中缝阴影/装订线不会被修掉（那属于原扫描内容）。';
   }
   const W = viewW / 2;   // 原始单页宽
   const H = viewH;       // 原始单页高
@@ -1461,7 +1475,9 @@ async function unfoldGenerate(opts){
   }
   const base = fileObj.name.replace(/\.pdf$/i, '');
   await finalizeDoc(out, base + '_复原.pdf');
-  msgEl.textContent = '✅ 已还原：' + S + ' 张折页 → ' + total + ' 个原始页，开始下载。' + warn + ecSuffix();
+  msgEl.textContent = (mode === 'side'
+    ? '✅ 已拆开：' + S + ' 张双页 → ' + total + ' 个单页，开始下载。'
+    : '✅ 已还原：' + S + ' 张折页 → ' + total + ' 个原始页，开始下载。') + warn + ecSuffix();
 }
 
 // 假装护眼：把每页底色统一叠成指定纸色（Multiply 正片叠底）。
